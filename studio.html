@@ -1,0 +1,3997 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Web Studio — Учебный 3D-симулятор</title>
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5792a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z'/%3E%3Cpolyline points='3.27 6.96 12 12.01 20.73 6.96'/%3E%3Cline x1='12' y1='22.08' x2='12' y2='12'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- Tailwind: локальный Assets/vendor/tailwind.css, иначе CDN; Three.js: локальный Assets/vendor/three, иначе jsDelivr -->
+
+  <script>
+    (function () {
+      function exists(url) {
+        try { var x = new XMLHttpRequest(); x.open('HEAD', url, false); x.send(); return x.status >= 200 && x.status < 300; }
+        catch (e) { return false; }
+      }
+      if (exists('Assets/vendor/tailwind.css')) {
+        document.write('<link rel="stylesheet" href="Assets/vendor/tailwind.css">');
+      } else if (exists('Assets/vendor/tailwind.js')) {
+        document.write('<script src="Assets/vendor/tailwind.js"><\/script>');
+      } else {
+        document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
+      }
+      var local = exists('Assets/vendor/three/build/three.module.js');
+      var map = local
+        ? { three: './Assets/vendor/three/build/three.module.js', 'three/addons/': './Assets/vendor/three/examples/jsm/' }
+        : { three: 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', 'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/' };
+      document.write('<script type="importmap">' + JSON.stringify({ imports: map }) + '<\/script>');
+    })();
+  </script>
+
+  <style>
+    /* ==================== 3D STUDIO DESIGN TOKENS ==================== */
+    :root {
+      --bg-void: #121212;
+      --bg-dark: #181818;
+      --bg-panel: #303030;
+      --bg-header: #303030;
+      --bg-widget: #303030;
+      --bg-widget-hover: #3d3d3d;
+      --border-hard: #101010;
+      --border-soft: #383838;
+      --text-main: #e6e6e6;
+      --text-muted: #9a9a9a;
+      --accent: #f5792a;
+      --accent-bright: #ff9650;
+      --accent-glow: rgba(245, 121, 42, 0.35);
+      --blue-select: #4772b3;
+      --axis-x: #e84c5c;
+      --axis-y: #6ec445;
+      --axis-z: #4c8ef7;
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .font-site, .modal-card h2, .modal-card h3 { font-family: 'Montserrat', 'Segoe UI', system-ui, sans-serif; }
+    .site-link { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; font-family:'Montserrat',sans-serif; font-size:11px; font-weight:600; color:#e6e6e6; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); text-decoration:none; transition:.2s; white-space:nowrap; }
+    .site-link:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .status-bar { font-size:11px; color:#a8a8a8; }
+    .status-bar b { color:#e6e6e6; font-weight:600; }
+    .status-bar kbd { padding:0 5px; border-radius:3px; background:#3d3d3d; border:1px solid #1a1a1a; color:#e6e6e6; font-family:inherit; font-size:10px; }
+
+    /* ============ BLENDER-LIKE FLAT WORKSPACE (оригинальная отрисовка, без ассетов Blender) ============ */
+    .menu-pop { position:absolute; top:100%; left:0; min-width:230px; z-index:60; margin-top:4px; padding:4px; background:#1f1f1f; border:1px solid #0d0d0d; border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.55); }
+    .menu-pop button { display:flex; width:100%; justify-content:space-between; align-items:center; gap:18px; padding:5px 10px; border-radius:3px; font-size:12px; color:#d8d8d8; text-align:left; }
+    .menu-pop button:hover { background:var(--blue-select); color:#fff; }
+    .menu-pop kbd { font-family:inherit; font-size:10px; color:#8d8d8d; }
+    .menu-pop button:hover kbd { color:#dfe8f7; }
+    .menu-pop hr { border:0; border-top:1px solid #333; margin:4px 2px; }
+    .menu-top[aria-expanded="true"] { background:#3d3d3d; color:#fff; }
+    .tool-btn { border-radius:4px !important; }
+    .tool-btn.active { box-shadow:inset 0 0 0 1px rgba(0,0,0,.35); }
+    .prop-tab { border-radius:3px !important; }
+    #right-sidebar, #timeline-panel, header { box-shadow:none; }
+    #viewport-container { box-shadow: inset 0 0 0 1px #0d0d0d; }
+    input[type="number"].studio-num { border-radius:3px; background:#545454; border:1px solid #1e1e1e; }
+    input[type="number"].studio-num:hover { background:#656565; }
+    .studio-slider { accent-color:#4772b3; }
+    #mode-switcher { border-radius:3px; }
+    ::selection { background:#4772b3; color:#fff; }
+
+    .font-mono-code {
+      font-family: 'Consolas', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* ==================== CUSTOM SCROLLBARS ==================== */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1a1a1a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #444;
+      border-radius: 99px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #666;
+    }
+
+    /* ==================== STUDIO RANGE SLIDERS ==================== */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 22px;
+      background: #303030;
+      border-radius: 6px;
+      outline: none;
+      border: 1px solid #3f3f3f;
+      overflow: hidden;
+      cursor: ew-resize;
+      transition: border-color 0.15s;
+    }
+    input[type="range"].studio-slider:hover {
+      border-color: #5a5a5a;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 22px;
+      background: var(--accent-bright);
+      cursor: ew-resize;
+      box-shadow: -406px 0 0 400px rgba(245, 121, 42, 0.45);
+    }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 12px;
+      height: 22px;
+      background: var(--accent-bright);
+      border: none;
+      cursor: ew-resize;
+      box-shadow: -406px 0 0 400px rgba(245, 121, 42, 0.45);
+    }
+
+    /* Compact Numeric Inputs */
+    input[type="number"].studio-num {
+      background: #2b2b2b;
+      border: 1px solid #3d3d3d;
+      border-radius: 5px;
+      color: #f0f0f0;
+      padding: 4px 6px;
+      font-family: 'Consolas', 'JetBrains Mono', monospace;
+      font-size: 11px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    input[type="number"].studio-num:focus {
+      border-color: var(--accent-bright);
+      background: #1f1f1f;
+    }
+
+    /* Color Swatch */
+    input[type="color"].studio-color {
+      -webkit-appearance: none;
+      border: 1px solid #4a4a4a;
+      border-radius: 6px;
+      padding: 0;
+      height: 26px;
+      width: 44px;
+      cursor: pointer;
+      background: transparent;
+      overflow: hidden;
+    }
+    input[type="color"].studio-color::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"].studio-color::-webkit-color-swatch {
+      border: none;
+      border-radius: 5px;
+    }
+
+    /* ==================== ANIMATIONS & PIE MENU ==================== */
+    @keyframes piePop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45); }
+      100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+    @keyframes toastIn {
+      0% { opacity: 0; transform: translateY(14px) scale(0.92); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes modalIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-card {
+      animation: modalIn 0.24s var(--spring) forwards;
+    }
+
+    .pie-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(10, 10, 12, 0.3);
+      backdrop-filter: blur(2px);
+    }
+    .pie-container {
+      position: fixed;
+      z-index: 95;
+      width: 0;
+      height: 0;
+      animation: piePop 0.24s var(--spring) forwards;
+    }
+    .pie-center-ring {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -50%);
+      width: 60px;
+      height: 60px;
+      border-radius: 999px;
+      background: rgba(24, 24, 24, 0.94);
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 22px rgba(245, 121, 42, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent-bright);
+      letter-spacing: 0.03em;
+      pointer-events: none;
+    }
+    .pie-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(34, 34, 38, 0.95);
+      border: 1px solid #4c4c4c;
+      color: #f0f0f0;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+      transition: transform 0.15s var(--spring), background 0.14s, border-color 0.14s;
+    }
+    .pie-btn:hover, .pie-btn.active {
+      background: var(--accent);
+      border-color: #ffae5c;
+      color: #fff;
+      transform: translate(-50%, -50%) scale(1.08);
+      box-shadow: 0 0 18px rgba(245, 121, 42, 0.6);
+    }
+
+    /* ==================== TOOLBAR & SHADING BUTTONS ==================== */
+    .tool-btn {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #c8c8c8;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s var(--spring);
+      flex-shrink: 0;
+    }
+    .tool-btn:hover {
+      background: #363636;
+      color: #fff;
+    }
+    .tool-btn.active {
+      background: linear-gradient(135deg, #f5792a, #c85c00);
+      color: #fff;
+      border-color: #ffa64d;
+      box-shadow: 0 0 12px rgba(245, 121, 42, 0.45);
+    }
+
+    .shading-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #bbb;
+      transition: all 0.14s;
+    }
+    .shading-btn:hover {
+      background: #3f3f3f;
+      color: #fff;
+    }
+    .shading-btn.active {
+      background: var(--blue-select);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(71, 114, 179, 0.55);
+    }
+
+    /* ==================== TIMELINE & KEYFRAMES ==================== */
+    #timeline-panel {
+      transition: height 0.22s ease;
+    }
+    #timeline-panel.timeline-collapsed {
+      height: 38px !important;
+    }
+    #timeline-panel.timeline-collapsed #timeline-track-area {
+      display: none;
+    }
+
+    .kf-diamond {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: transform 0.14s var(--spring);
+      z-index: 12;
+    }
+    .kf-diamond.selected-obj {
+      background: #f5b924;
+      border: 1.5px solid #fff3c4;
+      box-shadow: 0 0 8px rgba(245, 185, 36, 0.8);
+    }
+    .kf-diamond.other-obj {
+      background: #777;
+      border: 1px solid #aaa;
+      width: 7px;
+      height: 7px;
+      opacity: 0.7;
+      z-index: 10;
+    }
+    .kf-diamond:hover {
+      transform: translate(-50%, -50%) rotate(45deg) scale(1.35);
+    }
+
+    .toast-item {
+      animation: toastIn 0.28s var(--spring) forwards;
+    }
+
+    /* ==================== RESPONSIVE RIGHT SIDEBAR DRAWER (<= 960px) ==================== */
+    #drawer-backdrop {
+      display: none;
+    }
+    @media (max-width: 960px) {
+      #right-sidebar {
+        position: fixed;
+        top: 44px;
+        right: 0;
+        bottom: 0;
+        width: 310px;
+        max-width: 88vw;
+        z-index: 55;
+        transform: translateX(100%);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.75);
+      }
+      #right-sidebar.drawer-open {
+        transform: translateX(0);
+      }
+      #drawer-backdrop.drawer-open {
+        display: block;
+      }
+    }
+
+    /* Keycap badge in Help Modal */
+    .keycap {
+      background: linear-gradient(180deg, #3a3a3e, #242428);
+      border: 1px solid #525258;
+      border-bottom-width: 2px;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-family: 'Consolas', 'JetBrains Mono', monospace;
+      font-weight: 600;
+      font-size: 11px;
+      color: #ff9f43;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-[100dvh] w-screen overflow-hidden bg-[#181818] text-[#e6e6e6]">
+
+  <!-- ===================================================================== -->
+  <!-- 1. TOP STUDIO HEADER BAR                                              -->
+  <!-- ===================================================================== -->
+  <header class="h-[44px] shrink-0 bg-[#303030] border-b border-[#101010] px-2 flex items-center justify-between gap-1.5 z-40">
+    <!-- Left: Original 3D Cube Logo + Course Navigation Links -->
+    <div class="flex items-center gap-1.5 min-w-0">
+      <button id="btn-open-scenes-logo" title="Стартовые учебные сцены" class="flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[#333] transition shrink-0">
+        <!-- Original Geometric 3D Cube SVG Icon (Orange #f5792a & Blue #4c8ef7) -->
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <polygon points="16,3 28,9.5 16,16 4,9.5" fill="#ff9650" />
+          <polygon points="4,9.5 16,16 16,29 4,22.5" fill="#f5792a" />
+          <polygon points="28,9.5 28,22.5 16,29 16,16" fill="#4c8ef7" />
+          <polyline points="16,3 28,9.5 28,22.5 16,29 4,22.5 4,9.5 16,3" stroke="#181818" stroke-width="1.3" stroke-linejoin="round" />
+          <polyline points="4,9.5 16,16 28,9.5" stroke="#181818" stroke-width="1.2" />
+          <line x1="16" y1="16" x2="16" y2="29" stroke="#181818" stroke-width="1.2" />
+        </svg>
+        <span class="font-bold text-[13px] tracking-tight hidden sm:inline">3D Web <span class="text-[#ff9650]">Studio</span></span>
+      </button>
+
+      <!-- Site Integration Links (Sections 1 & 2) -->
+      <nav class="flex items-center gap-1 border-l border-[#383838] pl-1.5 text-[11px]" aria-label="Навигация по сайту курса">
+        <a href="index.html" class="site-link" title="Вернуться на главную страницу курса">← Главная</a>
+        <a href="practice.html" class="site-link hidden sm:inline-flex" title="Перейти в раздел Практика и словарь">Практика</a>
+      </nav>
+    </div>
+
+    <!-- Center: Mode Switcher (Object / Edit), Snap Magnet & Quick Menus -->
+    <div class="flex items-center gap-1.5">
+      <!-- Object Mode / Edit Mode Dropdown -->
+      <div class="flex items-center bg-[#1c1c1c] rounded-md border border-[#383838] px-1">
+        <select id="mode-switcher" title="Режим редактирования (Tab)" class="bg-transparent text-[11px] font-semibold text-[#e8e8e8] py-1 px-1 outline-none cursor-pointer">
+          <option value="object" class="bg-[#303030] text-[#e8e8e8]">Object Mode</option>
+          <option value="edit" class="bg-[#303030] text-[#ff9f43]">Edit Mode (Tab)</option>
+        </select>
+      </div>
+
+      <!-- Snap to Grid Toggle (Magnet) -->
+      <button id="btn-snap-toggle" title="Привязка к сетке: шаг 0.5 и 15° (Магнит)" class="px-2 py-1 rounded-md bg-[#2d2d2d] hover:bg-[#3b3b3b] border border-[#3e3e3e] text-[#bbb] hover:text-white text-[11px] font-medium flex items-center gap-1 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 15v-3a6 6 0 1 1 12 0v3"/><path d="M6 15h4v5H6zM14 15h4v5h-4z"/></svg>
+        <span class="hidden lg:inline">Привязка</span>
+      </button>
+
+      <!-- Quick Menu Actions (Desktop) -->
+      <div class="hidden xl:flex items-center gap-0.5 text-[12px] border-l border-[#383838] pl-1.5">
+        <div class="relative" data-menu>
+          <button class="menu-top px-2 py-1 rounded hover:bg-[#353535] text-[#d4d4d4] hover:text-white transition" aria-haspopup="true">Файл</button>
+          <div class="menu-pop hidden">
+            <button data-proxy="menu-scenes-btn">Стартовые сцены…</button>
+            <button data-proxy="btn-render-f12">Рендер изображения<kbd>F12</kbd></button>
+            <button data-proxy="btn-export-obj">Экспорт .OBJ</button>
+            <hr><button data-proxy="btn-help-modal">Справка и лицензия</button>
+          </div>
+        </div>
+        <div class="relative" data-menu>
+          <button class="menu-top px-2 py-1 rounded hover:bg-[#353535] text-[#d4d4d4] hover:text-white transition" aria-haspopup="true">Вид</button>
+          <div class="menu-pop hidden">
+            <button data-proxy="btn-toggle-ortho">Перспектива / Ортография<kbd>5</kbd></button>
+            <button data-proxy="btn-vp-focus">Фокус на объект<kbd>F</kbd></button>
+            <button data-proxy="menu-reset-view-btn">Сброс вида</button>
+          </div>
+        </div>
+        <button id="menu-add-btn" class="px-2 py-1 rounded hover:bg-[#353535] text-[#d4d4d4] hover:text-white transition">Добавить</button>
+        <button id="menu-scenes-btn" class="px-2 py-1 rounded hover:bg-[#353535] text-[#d4d4d4] hover:text-white transition">Сцены</button>
+        <button id="menu-reset-view-btn" class="px-2 py-1 rounded hover:bg-[#353535] text-[#d4d4d4] hover:text-white transition">Сброс вида</button>
+      </div>
+    </div>
+
+    <!-- Right: Scenes (compact), Help & License, Render F12, Export OBJ, Mobile Drawer -->
+    <div class="flex items-center gap-1.5">
+      <button id="btn-scenes-compact" title="Выбрать стартовую сцену" class="xl:hidden px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3e3e3e] border border-[#444] text-[#e6e6e6] text-[11px] font-medium transition hidden sm:inline-flex items-center gap-1">
+        <span>🎬</span><span class="hidden md:inline">Сцены</span>
+      </button>
+
+      <button id="btn-help-modal" title="Справка по горячим клавишам и лицензия" class="px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3e3e3e] border border-[#444] text-[#e6e6e6] text-[11px] font-medium flex items-center gap-1 transition">
+        <span class="font-bold text-[#ff9f43]">?</span>
+        <span class="hidden md:inline">Справка</span>
+      </button>
+
+      <button id="btn-render-f12" title="Рендер сцены в PNG (F12)" class="px-2.5 py-1.5 rounded-md bg-gradient-to-r from-[#f5792a] to-[#ff9650] hover:brightness-110 text-white font-semibold text-[11px] flex items-center gap-1 shadow-md shadow-[#f5792a]/20 transition active:scale-95">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg>
+        <span class="hidden sm:inline">Рендер</span>
+        <span class="text-[10px] opacity-80 hidden lg:inline font-mono-code">(F12)</span>
+      </button>
+
+      <button id="btn-export-obj" title="Экспортировать сцену в файл .OBJ" class="px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3e3e3e] border border-[#444] text-[#e6e6e6] font-medium text-[11px] flex items-center gap-1 transition active:scale-95">
+        <svg class="w-3.5 h-3.5 text-[#4c8ef7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="hidden sm:inline">.OBJ</span>
+      </button>
+
+      <!-- Mobile / Tablet Right Sidebar Drawer Toggle (shown <= 960px) -->
+      <button id="btn-toggle-drawer" class="min-[961px]:hidden px-2 py-1.5 rounded-md bg-[#34343a] hover:bg-[#44444d] border border-[#4d4d57] text-white flex items-center gap-1" title="Открыть панель свойств и Outliner">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 2. MAIN WORKSPACE: TOOLBAR + VIEWPORT + RIGHT SIDEBAR + TIMELINE      -->
+  <!-- ===================================================================== -->
+  <div class="flex-1 flex flex-col min-h-0 relative">
+    <!-- Middle Row -->
+    <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+      <!-- LEFT TOOLBAR (T-PANEL) -->
+      <aside class="w-[46px] shrink-0 bg-[#303030] border-r border-[#101010] flex flex-col items-center py-2 gap-1.5 z-20 overflow-y-auto">
+        <button class="tool-btn" data-tool="select" title="Выбор (Q)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 2-3 7-4-18z"/></svg>
+        </button>
+        <button class="tool-btn active" data-tool="translate" title="Перемещение (G)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="rotate" title="Вращение (R)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="scale" title="Масштаб (S)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+
+        <div class="w-6 h-[1px] bg-[#3a3a3a] my-0.5"></div>
+
+        <button id="tool-add" class="tool-btn text-[#6ec445]" title="Добавить объект (Shift+A)">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="tool-duplicate" class="tool-btn" title="Дублировать (Shift+D)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button id="tool-delete" class="tool-btn hover:!text-[#ff5c6c]" title="Удалить (X / Delete)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+
+        <div class="w-6 h-[1px] bg-[#3a3a3a] my-0.5"></div>
+
+        <button id="tool-undo" class="tool-btn" title="Отменить (Ctrl+Z)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+        <button id="tool-focus" class="tool-btn" title="Фокус на объект (F)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+        </button>
+      </aside>
+
+      <!-- CENTER: 3D VIEWPORT CONTAINER -->
+      <main id="viewport-container" class="flex-1 relative bg-[#3b3b3b] overflow-hidden select-none">
+        <!-- Three.js WebGL Canvas -->
+        <canvas id="three-canvas" class="block w-full h-full outline-none touch-none"></canvas>
+
+        <!-- WebGL Error Fallback Box (hidden unless error occurs) -->
+        <div id="webgl-fallback" class="hidden absolute inset-0 bg-[#181818] flex items-center justify-center p-6 z-30">
+          <div class="max-w-md bg-[#303030] border border-[#444] rounded-xl p-5 text-center space-y-2">
+            <div class="text-2xl">⚠️</div>
+            <div class="font-bold text-white">Не удалось запустить WebGL 3D-ускорение</div>
+            <p class="text-xs text-[#aaa]">Проверьте, что в браузере включено аппаратное ускорение WebGL, или попробуйте открыть симулятор в Chrome / Edge.</p>
+          </div>
+        </div>
+
+        <!-- Top-Left Viewport Overlay: Live Stats, Mode Badge & FPS -->
+        <div class="absolute top-2.5 left-2.5 pointer-events-none flex flex-col gap-1 z-10 max-w-[60%]">
+          <div class="flex flex-wrap items-center gap-1.5 bg-[#1c1c1c]/82 backdrop-blur-md px-2.5 py-1 rounded-md border border-[#3a3a3a]/75 text-[11px]">
+            <span id="vp-mode-dot" class="w-2 h-2 rounded-full bg-[#4c8ef7]"></span>
+            <span id="vp-mode-label" class="font-bold text-[#e8e8e8]">Object Mode</span>
+            <span class="text-[#555]">|</span>
+            <span id="vp-camera-mode" class="text-[#c8c8c8] hidden sm:inline">Перспектива</span>
+            <span class="text-[#555] hidden sm:inline">|</span>
+            <span id="vp-active-name" class="text-[#ff9f43] font-medium truncate max-w-[130px]">Нет выбора</span>
+          </div>
+          <div class="bg-[#181818]/70 backdrop-blur-sm px-2.5 py-1 rounded-md text-[10px] font-mono-code text-[#a6a6a6] flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border border-[#2d2d2d]/70">
+            <span>Объекты: <b id="stat-objects" class="text-[#e2e2e2]">0</b></span>
+            <span>Вершины: <b id="stat-verts" class="text-[#e2e2e2]">0</b></span>
+            <span class="hidden sm:inline">Полигоны: <b id="stat-tris" class="text-[#e2e2e2]">0</b></span>
+            <span>FPS: <b id="stat-fps" class="text-[#6ec445]">60</b></span>
+          </div>
+        </div>
+
+        <!-- Top-Center Floating Edit Mode Toolbar (visible ONLY in Edit Mode) -->
+        <div id="edit-mode-bar" class="hidden absolute top-14 sm:top-2.5 left-1/2 sm:left-[58%] -translate-x-1/2 z-20 max-w-[94%] bg-[#221c16]/95 backdrop-blur-md border border-[#f5792a]/75 rounded-xl px-2 py-1.5 shadow-2xl shadow-[#f5792a]/20 flex flex-wrap items-center justify-center gap-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#ff9f43] px-1.5 hidden md:inline">Edit Mode</span>
+          <button id="edit-btn-subdivide" class="px-2.5 py-1 rounded-md bg-[#332a22] hover:bg-[#f5792a] border border-[#5a422b] text-[#f5f5f5] text-[11px] font-medium transition active:scale-95" title="Увеличить плотность сетки">Подразделить</button>
+          <button id="edit-btn-extrude" class="px-2.5 py-1 rounded-md bg-[#332a22] hover:bg-[#f5792a] border border-[#5a422b] text-[#f5f5f5] text-[11px] font-medium transition active:scale-95" title="Вытянуть верхние вершины вверх (E)">Вытянуть вверх (E)</button>
+          <button id="edit-btn-taper" class="px-2.5 py-1 rounded-md bg-[#332a22] hover:bg-[#f5792a] border border-[#5a422b] text-[#f5f5f5] text-[11px] font-medium transition active:scale-95" title="Сузить верхнюю часть сетки к центру">Сжать верх</button>
+          <button id="edit-btn-shade" class="px-2.5 py-1 rounded-md bg-[#332a22] hover:bg-[#4772b3] border border-[#5a422b] text-[#f5f5f5] text-[11px] font-medium transition active:scale-95" title="Переключить Гладкое / Плоское затенение">Гладкое / Плоское</button>
+          <button id="edit-btn-reset" class="px-2 py-1 rounded-md bg-[#2b2b2b] hover:bg-[#444] border border-[#444] text-[#ddd] text-[11px] transition active:scale-95" title="Восстановить исходную геометрию">Сбросить</button>
+          <button id="edit-btn-exit" class="px-2 py-1 rounded-md bg-[#f5792a] hover:bg-[#ff9650] text-white text-[11px] font-bold transition active:scale-95" title="Вернуться в Object Mode (Tab)">Готово</button>
+        </div>
+
+        <!-- Top-Right Viewport Overlay: Shading Switcher + 3D Navigation Axes Gizmo -->
+        <div class="absolute top-2.5 right-2.5 flex flex-col items-end gap-2 z-10">
+          <!-- 4 Viewport Shading Modes -->
+          <div class="flex items-center gap-1 bg-[#222222]/92 backdrop-blur-md p-1 rounded-lg border border-[#3c3c3c] shadow-lg" title="Режимы отображения (Z)">
+            <button class="shading-btn" data-shading="wireframe" title="Сетка (Wireframe)">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+            </button>
+            <button class="shading-btn" data-shading="solid" title="Сплошной (Solid)">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="9" opacity="0.85"/></svg>
+            </button>
+            <button class="shading-btn" data-shading="material" title="Материалы (Material Preview)">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" opacity="0.65"/><circle cx="15" cy="9" r="2" fill="currentColor"/></svg>
+            </button>
+            <button class="shading-btn active" data-shading="rendered" title="Рендер (Rendered)">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5" fill="url(#shdGrad)"/><defs><radialGradient id="shdGrad" cx="35%" cy="35%"><stop offset="0%" stop-color="#ffb86c"/><stop offset="100%" stop-color="#f5792a"/></radialGradient></defs></svg>
+            </button>
+          </div>
+
+          <!-- 3D Interactive Navigation Axes Gizmo -->
+          <div class="flex flex-col items-center gap-1 bg-[#1e1e1e]/80 backdrop-blur-md p-1.5 rounded-xl border border-[#383838]/85 shadow-xl">
+            <canvas id="nav-gizmo-canvas" width="78" height="78" class="cursor-pointer rounded-full" title="Кликните по оси для смены вида"></canvas>
+            <div class="grid grid-cols-3 gap-1 w-full text-[9px] font-semibold">
+              <button data-view="front" class="px-1 py-1 rounded bg-[#2d2d2d] hover:bg-[#404040] text-[#ddd] transition" title="Вид спереди (1)">Спер.</button>
+              <button data-view="right" class="px-1 py-1 rounded bg-[#2d2d2d] hover:bg-[#404040] text-[#ddd] transition" title="Вид справа (3)">Справ.</button>
+              <button data-view="top" class="px-1 py-1 rounded bg-[#2d2d2d] hover:bg-[#404040] text-[#ddd] transition" title="Вид сверху (7)">Сверху</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1 w-full text-[9px] font-semibold">
+              <button id="btn-toggle-ortho" class="px-1 py-1 rounded bg-[#2d2d2d] hover:bg-[#4772b3] text-[#ddd] hover:text-white transition" title="Перспектива / Ортография (5)">Персп.</button>
+              <button id="btn-vp-focus" class="px-1 py-1 rounded bg-[#2d2d2d] hover:bg-[#f5792a] text-[#ddd] hover:text-white transition" title="Фокус на объект (F)">Фокус</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Desktop Hotkey Hints -->
+        <div class="absolute bottom-2.5 left-2.5 pointer-events-none hidden md:flex items-center gap-2 text-[10px] text-[#9b9b9b] bg-[#181818]/78 backdrop-blur-sm px-2.5 py-1 rounded-md border border-[#2f2f2f]/80">
+          <span><b class="text-[#ddd]">Tab</b> Edit Mode</span>
+          <span>•</span>
+          <span><b class="text-[#ddd]">G/R/S</b> Трансформ</span>
+          <span>•</span>
+          <span><b class="text-[#ddd]">Shift+A</b> Добавить</span>
+          <span>•</span>
+          <span><b class="text-[#ddd]">Z</b> Шейдинг</span>
+          <span>•</span>
+          <span><b class="text-[#ddd]">I</b> Ключ</span>
+          <span>•</span>
+          <span><b class="text-[#ddd]">Space</b> Плей</span>
+        </div>
+
+        <!-- Bottom-Left Mobile Quick-Action Bar (<= 768px) -->
+        <div class="absolute bottom-2.5 left-2.5 flex md:hidden items-center gap-1.5 z-10">
+          <button id="mob-btn-tab" class="px-2.5 py-2 rounded-lg bg-[#242428]/92 backdrop-blur-md border border-[#444] text-white text-[11px] font-semibold shadow-lg active:scale-95">Tab Режим</button>
+          <button id="mob-btn-add" class="px-2.5 py-2 rounded-lg bg-[#242428]/92 backdrop-blur-md border border-[#444] text-[#7be052] text-[11px] font-semibold shadow-lg active:scale-95">+ Объект</button>
+          <button id="mob-btn-shading" class="px-2.5 py-2 rounded-lg bg-[#242428]/92 backdrop-blur-md border border-[#444] text-[#ff9f43] text-[11px] font-semibold shadow-lg active:scale-95">Z Вид</button>
+        </div>
+      </main>
+
+      <!-- Mobile Drawer Backdrop -->
+      <div id="drawer-backdrop" class="fixed inset-0 top-[44px] bg-black/55 backdrop-blur-[1px] z-50"></div>
+
+      <!-- RIGHT SIDEBAR: OUTLINER (TOP) + PROPERTIES (BOTTOM) -->
+      <aside id="right-sidebar" class="w-[310px] shrink-0 bg-[#303030] border-l border-[#101010] flex flex-col min-h-0">
+        <!-- TOP SECTION: OUTLINER -->
+        <div class="h-[34%] min-h-[150px] flex flex-col border-b-2 border-[#141414]">
+          <div class="h-[32px] shrink-0 bg-[#2b2b2b] px-2.5 flex items-center justify-between border-b border-[#181818]">
+            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[#e0e0e0]">
+              <svg class="w-3.5 h-3.5 text-[#ff9650]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>Коллекция сцены</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button id="outliner-add-btn" class="text-[11px] px-2 py-0.5 rounded bg-[#363636] hover:bg-[#f5792a] text-white transition" title="Добавить объект (Shift+A)">+ Объект</button>
+              <button id="btn-close-drawer" class="min-[961px]:hidden w-6 h-6 rounded bg-[#363636] text-[#ccc] hover:text-white flex items-center justify-center text-xs" title="Закрыть панель">✕</button>
+            </div>
+          </div>
+          <div id="outliner-list" class="flex-1 overflow-y-auto p-1.5 space-y-0.5 bg-[#1e1e1e]">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- BOTTOM SECTION: PROPERTIES PANEL -->
+        <div class="flex-1 flex flex-col min-h-0">
+          <!-- Property Tabs Bar -->
+          <div class="shrink-0 bg-[#2b2b2b] border-b border-[#181818] px-1.5 py-1 grid grid-cols-4 gap-1">
+            <button class="prop-tab active px-1 py-1.5 rounded text-[11px] font-medium flex flex-col items-center gap-0.5 bg-[#3c3c3c] text-[#ff9f43]" data-prop-tab="transform">
+              <span>📐</span><span class="text-[10px]">Трансф.</span>
+            </button>
+            <button class="prop-tab px-1 py-1.5 rounded text-[11px] font-medium flex flex-col items-center gap-0.5 text-[#aaa] hover:bg-[#333] hover:text-white transition" data-prop-tab="material">
+              <span>🎨</span><span class="text-[10px]">Материал</span>
+            </button>
+            <button class="prop-tab px-1 py-1.5 rounded text-[11px] font-medium flex flex-col items-center gap-0.5 text-[#aaa] hover:bg-[#333] hover:text-white transition" data-prop-tab="modifiers">
+              <span>🔧</span><span class="text-[10px]">Модифик.</span>
+            </button>
+            <button class="prop-tab px-1 py-1.5 rounded text-[11px] font-medium flex flex-col items-center gap-0.5 text-[#aaa] hover:bg-[#333] hover:text-white transition" data-prop-tab="world">
+              <span>🌍</span><span class="text-[10px]">Мир</span>
+            </button>
+          </div>
+
+          <!-- Properties Scroll Area -->
+          <div class="flex-1 overflow-y-auto p-3 space-y-3 bg-[#303030]">
+
+            <!-- TAB 1: TRANSFORM -->
+            <div id="prop-pane-transform" class="prop-pane space-y-3">
+              <div id="transform-no-selection" class="hidden text-center py-8 text-[#888] text-xs">
+                Выберите объект на сцене или в списке выше
+              </div>
+              <div id="transform-controls-wrap" class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-[#999]">Трансформация</span>
+                  <button id="btn-reset-transform" class="text-[10px] px-2 py-0.5 rounded bg-[#333] hover:bg-[#444] text-[#ddd] transition">Сбросить</button>
+                </div>
+
+                <!-- Location -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-1.5">
+                  <div class="text-[11px] font-semibold text-[#cfcfcf]">Позиция (Location)</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#e84c5c]">X</span>
+                      <input type="number" step="0.1" id="inp-pos-x" class="studio-num" />
+                    </label>
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#6ec445]">Y</span>
+                      <input type="number" step="0.1" id="inp-pos-y" class="studio-num" />
+                    </label>
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#4c8ef7]">Z</span>
+                      <input type="number" step="0.1" id="inp-pos-z" class="studio-num" />
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Rotation -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-1.5">
+                  <div class="text-[11px] font-semibold text-[#cfcfcf]">Поворот (Rotation °)</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#e84c5c]">X°</span>
+                      <input type="number" step="5" id="inp-rot-x" class="studio-num" />
+                    </label>
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#6ec445]">Y°</span>
+                      <input type="number" step="5" id="inp-rot-y" class="studio-num" />
+                    </label>
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#4c8ef7]">Z°</span>
+                      <input type="number" step="5" id="inp-rot-z" class="studio-num" />
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Scale -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-1.5">
+                  <div class="text-[11px] font-semibold text-[#cfcfcf]">Масштаб (Scale)</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#e84c5c]">X</span>
+                      <input type="number" step="0.1" id="inp-scl-x" class="studio-num" />
+                    </label>
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#6ec445]">Y</span>
+                      <input type="number" step="0.1" id="inp-scl-y" class="studio-num" />
+                    </label>
+                    <label class="space-y-0.5">
+                      <span class="text-[10px] font-bold text-[#4c8ef7]">Z</span>
+                      <input type="number" step="0.1" id="inp-scl-z" class="studio-num" />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: MATERIALS (PRINCIPLED BSDF) -->
+            <div id="prop-pane-material" class="prop-pane hidden space-y-3">
+              <div id="mat-no-selection" class="hidden text-center py-8 text-[#888] text-xs">
+                Выберите объект для настройки материала
+              </div>
+
+              <!-- Point Light Settings -->
+              <div id="light-settings-wrap" class="hidden space-y-3 bg-[#1e1e1e] p-3 rounded-lg border border-[#323232]">
+                <div class="text-[11px] font-semibold text-[#ff9f43]">💡 Точечный источник света</div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-[#ccc]">Цвет света</span>
+                  <input type="color" id="inp-light-color" class="studio-color" value="#ffffff" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-[#bbb]">Мощность (Вт)</span>
+                    <span id="val-light-power" class="font-mono-code text-[#ff9f43]">18.0</span>
+                  </div>
+                  <input type="range" id="inp-light-power" min="0" max="60" step="0.5" value="18" class="studio-slider" />
+                </div>
+              </div>
+
+              <!-- Mesh Principled BSDF -->
+              <div id="mat-controls-wrap" class="space-y-3">
+                <div class="space-y-1.5">
+                  <div class="text-[10px] font-semibold uppercase tracking-wider text-[#999]">Пресеты материалов</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <button class="mat-preset-btn px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3f3f3f] border border-[#444] text-[11px] flex items-center justify-center gap-1 transition" data-preset="gold">
+                      <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-yellow-200 to-yellow-600"></span> Золото
+                    </button>
+                    <button class="mat-preset-btn px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3f3f3f] border border-[#444] text-[11px] flex items-center justify-center gap-1 transition" data-preset="chrome">
+                      <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-white to-gray-500"></span> Хром
+                    </button>
+                    <button class="mat-preset-btn px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3f3f3f] border border-[#444] text-[11px] flex items-center justify-center gap-1 transition" data-preset="glass">
+                      <span class="w-2.5 h-2.5 rounded-full bg-cyan-300/60 border border-white/70"></span> Стекло
+                    </button>
+                    <button class="mat-preset-btn px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3f3f3f] border border-[#444] text-[11px] flex items-center justify-center gap-1 transition" data-preset="neon">
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#ff4d8d] shadow-[0_0_6px_#ff4d8d]"></span> Неон
+                    </button>
+                    <button class="mat-preset-btn px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3f3f3f] border border-[#444] text-[11px] flex items-center justify-center gap-1 transition" data-preset="plastic">
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#4c8ef7]"></span> Пластик
+                    </button>
+                    <button class="mat-preset-btn px-2 py-1.5 rounded-md bg-[#303030] hover:bg-[#3f3f3f] border border-[#444] text-[11px] flex items-center justify-center gap-1 transition" data-preset="clay">
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#b88b72]"></span> Глина
+                    </button>
+                  </div>
+                </div>
+
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2.5">
+                  <div class="text-[11px] font-semibold text-[#ff9f43]">Principled BSDF</div>
+
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] text-[#ccc]">Базовый цвет</span>
+                    <div class="flex items-center gap-2">
+                      <span id="val-mat-color" class="text-[10px] font-mono-code text-[#888]">#cccccc</span>
+                      <input type="color" id="inp-mat-color" class="studio-color" value="#cccccc" />
+                    </div>
+                  </div>
+
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[#bbb]">Металличность (Metallic)</span>
+                      <span id="val-mat-metal" class="font-mono-code text-[#ddd]">0.00</span>
+                    </div>
+                    <input type="range" id="inp-mat-metal" min="0" max="1" step="0.01" value="0" class="studio-slider" />
+                  </div>
+
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[#bbb]">Шероховатость (Roughness)</span>
+                      <span id="val-mat-rough" class="font-mono-code text-[#ddd]">0.45</span>
+                    </div>
+                    <input type="range" id="inp-mat-rough" min="0" max="1" step="0.01" value="0.45" class="studio-slider" />
+                  </div>
+
+                  <div class="pt-1 border-t border-[#2f2f2f] flex items-center justify-between">
+                    <span class="text-[11px] text-[#ccc]">Свечение (Emission)</span>
+                    <input type="color" id="inp-mat-emissive" class="studio-color" value="#000000" />
+                  </div>
+
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[#bbb]">Сила свечения</span>
+                      <span id="val-mat-emissive-int" class="font-mono-code text-[#ddd]">0.00</span>
+                    </div>
+                    <input type="range" id="inp-mat-emissive-int" min="0" max="5" step="0.05" value="0" class="studio-slider" />
+                  </div>
+
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[#bbb]">Непрозрачность (Alpha)</span>
+                      <span id="val-mat-opacity" class="font-mono-code text-[#ddd]">1.00</span>
+                    </div>
+                    <input type="range" id="inp-mat-opacity" min="0.1" max="1" step="0.02" value="1" class="studio-slider" />
+                  </div>
+
+                  <div class="pt-1 border-t border-[#2f2f2f] flex items-center justify-between">
+                    <span class="text-[11px] text-[#ccc]">Затенение граней</span>
+                    <div class="flex bg-[#2b2b2b] p-0.5 rounded-md border border-[#3d3d3d]">
+                      <button id="btn-shade-smooth" class="px-2 py-0.5 text-[10px] rounded bg-[#4772b3] text-white font-medium">Гладкое</button>
+                      <button id="btn-shade-flat" class="px-2 py-0.5 text-[10px] rounded text-[#aaa] hover:text-white font-medium">Плоское</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: MODIFIERS -->
+            <div id="prop-pane-modifiers" class="prop-pane hidden space-y-2.5">
+              <div id="mod-no-selection" class="hidden text-center py-8 text-[#888] text-xs">
+                Выберите 3D-меш для применения модификаторов
+              </div>
+              <div id="mod-controls-wrap" class="space-y-2.5">
+                <!-- Displace Modifier -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-[11px] font-semibold text-[#e2e2e2]">🌊 Деформация (Displace)</span>
+                    <input type="checkbox" id="mod-displace-on" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                  </label>
+                  <div class="space-y-1.5">
+                    <div class="flex justify-between text-[10px] text-[#aaa]">
+                      <span>Сила</span><span id="val-mod-disp-str" class="font-mono-code">0.20</span>
+                    </div>
+                    <input type="range" id="mod-displace-str" min="0" max="0.8" step="0.02" value="0.2" class="studio-slider" />
+                    <div class="flex justify-between text-[10px] text-[#aaa]">
+                      <span>Частота шума</span><span id="val-mod-disp-freq" class="font-mono-code">3.0</span>
+                    </div>
+                    <input type="range" id="mod-displace-freq" min="0.5" max="10" step="0.2" value="3.0" class="studio-slider" />
+                  </div>
+                </div>
+
+                <!-- Array Modifier -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-[11px] font-semibold text-[#e2e2e2]">🧩 Массив (Array)</span>
+                    <input type="checkbox" id="mod-array-on" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                  </label>
+                  <div class="space-y-1.5">
+                    <div class="flex justify-between text-[10px] text-[#aaa]">
+                      <span>Количество копий</span><span id="val-mod-arr-count" class="font-mono-code">3</span>
+                    </div>
+                    <input type="range" id="mod-array-count" min="2" max="8" step="1" value="3" class="studio-slider" />
+                    <div class="grid grid-cols-3 gap-1.5 pt-1">
+                      <label class="space-y-0.5">
+                        <span class="text-[10px] text-[#e84c5c] font-bold">Смещ. X</span>
+                        <input type="number" step="0.2" id="mod-array-x" value="2.2" class="studio-num" />
+                      </label>
+                      <label class="space-y-0.5">
+                        <span class="text-[10px] text-[#6ec445] font-bold">Смещ. Y</span>
+                        <input type="number" step="0.2" id="mod-array-y" value="0" class="studio-num" />
+                      </label>
+                      <label class="space-y-0.5">
+                        <span class="text-[10px] text-[#4c8ef7] font-bold">Смещ. Z</span>
+                        <input type="number" step="0.2" id="mod-array-z" value="0" class="studio-num" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Mirror Modifier (X / Z) -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2">
+                  <div class="text-[11px] font-semibold text-[#e2e2e2]">🪞 Отражение (Mirror)</div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="flex items-center justify-between bg-[#27272b] px-2.5 py-1.5 rounded-md border border-[#383840] cursor-pointer">
+                      <span class="text-[11px] font-bold text-[#e84c5c]">Ось X</span>
+                      <input type="checkbox" id="mod-mirror-x" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                    </label>
+                    <label class="flex items-center justify-between bg-[#27272b] px-2.5 py-1.5 rounded-md border border-[#383840] cursor-pointer">
+                      <span class="text-[11px] font-bold text-[#4c8ef7]">Ось Z</span>
+                      <input type="checkbox" id="mod-mirror-z" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                    </label>
+                  </div>
+                  <div class="text-[10px] text-[#888]">Создаёт зеркальные копии объекта симметрично по выбранным осям</div>
+                </div>
+
+                <!-- Wireframe Overlay -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-[11px] font-semibold text-[#e2e2e2]">🕸️ Оверлей сетки (Wireframe)</span>
+                    <input type="checkbox" id="mod-wire-on" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                  </label>
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] text-[#aaa]">Цвет рёбер</span>
+                    <input type="color" id="mod-wire-color" class="studio-color" value="#ff9650" />
+                  </div>
+                </div>
+
+                <!-- Auto-Spin -->
+                <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-[11px] font-semibold text-[#e2e2e2]">🌀 Авто-вращение</span>
+                    <input type="checkbox" id="mod-spin-on" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                  </label>
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[10px] text-[#aaa]">
+                      <span>Скорость</span><span id="val-mod-spin-spd" class="font-mono-code">1.0</span>
+                    </div>
+                    <input type="range" id="mod-spin-speed" min="-4" max="4" step="0.1" value="1" class="studio-slider" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 4: WORLD, LIGHTING & PERFORMANCE QUALITY -->
+            <div id="prop-pane-world" class="prop-pane hidden space-y-3">
+              <!-- Performance / Graphics Quality Selector -->
+              <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-[#6ec445]">⚡ Качество графики</span>
+                  <span id="quality-active-badge" class="text-[10px] font-mono-code text-[#9a9a9a]">Авто</span>
+                </div>
+                <select id="world-quality-select" class="w-full bg-[#2a2a2e] border border-[#42424a] rounded-md px-2 py-1.5 text-[11px] text-[#f0f0f0] outline-none cursor-pointer">
+                  <option value="auto">Авто (подбор под устройство)</option>
+                  <option value="high">Высокое (ПК, тени 2048px)</option>
+                  <option value="medium">Среднее (Ноутбук / Смартфон)</option>
+                  <option value="eco">Эко (Для слабых школьных ПК)</option>
+                </select>
+              </div>
+
+              <!-- World & Sun Settings -->
+              <div class="bg-[#1e1e1e] p-2.5 rounded-lg border border-[#323232] space-y-2.5">
+                <div class="text-[11px] font-semibold text-[#ff9f43]">🌍 Окружение и Свет</div>
+
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] text-[#ccc]">Цвет фона мира</span>
+                  <input type="color" id="world-bg-color" class="studio-color" value="#1a1d24" />
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-[#bbb]">Яркость окружения</span>
+                    <span id="val-world-ambient" class="font-mono-code">0.70</span>
+                  </div>
+                  <input type="range" id="world-ambient" min="0" max="2.5" step="0.05" value="0.7" class="studio-slider" />
+                </div>
+
+                <div class="space-y-1 pt-1 border-t border-[#2f2f2f]">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-[#bbb]">Сила Солнца</span>
+                    <span id="val-world-sun-int" class="font-mono-code">2.2</span>
+                  </div>
+                  <input type="range" id="world-sun-int" min="0" max="6" step="0.1" value="2.2" class="studio-slider" />
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-[#bbb]">Угол Солнца (°)</span>
+                    <span id="val-world-sun-angle" class="font-mono-code">45°</span>
+                  </div>
+                  <input type="range" id="world-sun-angle" min="0" max="360" step="1" value="45" class="studio-slider" />
+                </div>
+
+                <div class="pt-1 border-t border-[#2f2f2f] space-y-2">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-[11px] text-[#ccc]">🌫️ Атмосферный туман</span>
+                    <input type="checkbox" id="world-fog-on" class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                  </label>
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[10px] text-[#aaa]">
+                      <span>Плотность тумана</span><span id="val-world-fog-dens" class="font-mono-code">0.025</span>
+                    </div>
+                    <input type="range" id="world-fog-density" min="0.005" max="0.12" step="0.005" value="0.025" class="studio-slider" />
+                  </div>
+                </div>
+
+                <div class="pt-1 border-t border-[#2f2f2f]">
+                  <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-[11px] text-[#ccc]">📐 Показывать сетку и оси</span>
+                    <input type="checkbox" id="world-grid-on" checked class="accent-[#f5792a] w-4 h-4 cursor-pointer" />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- BOTTOM PANEL: COLLAPSIBLE TIMELINE (FRAMES 1 - 120) -->
+    <section id="timeline-panel" class="h-[116px] shrink-0 bg-[#222222] border-t-2 border-[#101010] flex flex-col select-none z-20">
+      <!-- Timeline Control Strip (36px) -->
+      <div class="h-[36px] shrink-0 bg-[#2a2a2a] border-b border-[#161616] px-2.5 flex items-center justify-between gap-2 overflow-x-auto">
+        <!-- Left: Collapse Toggle + Keyframe Actions -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-toggle-timeline" title="Свернуть / развернуть дорожку таймлайна" class="w-6 h-6 rounded bg-[#34343a] hover:bg-[#45454e] text-[#ddd] flex items-center justify-center text-[11px] transition">▾</button>
+          <span class="text-[11px] font-semibold text-[#cfcfcf] hidden sm:inline">Таймлайн</span>
+          <button id="btn-add-keyframe" title="Вставить ключевой кадр (I)" class="px-2 py-1 rounded bg-[#363636] hover:bg-[#f5792a] border border-[#4a4a4a] hover:border-[#ffae5c] text-[#f5b924] hover:text-white text-[11px] font-semibold flex items-center gap-1 transition active:scale-95">
+            <span>◆</span> <span class="hidden xs:inline sm:inline">Ключ (I)</span>
+          </button>
+          <button id="btn-del-keyframe" title="Удалить ключ на текущем кадре" class="px-2 py-1 rounded bg-[#303030] hover:bg-[#502828] border border-[#424242] text-[#bbb] hover:text-[#ff7878] text-[11px] transition">
+            ✕
+          </button>
+        </div>
+
+        <!-- Center: Playback Transport -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="tl-btn-start" title="В начало (Кадр 1)" class="w-7 h-7 rounded bg-[#333] hover:bg-[#444] flex items-center justify-center text-[#ddd] transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="3" height="14"/><polygon points="20 5 9 12 20 19"/></svg>
+          </button>
+          <button id="tl-btn-play" title="Воспроизвести / Пауза (Space)" class="w-8 h-7 rounded bg-[#4772b3] hover:bg-[#5a88cc] flex items-center justify-center text-white shadow-md transition active:scale-95">
+            <svg id="tl-icon-play" class="w-3.5 h-3.5 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20"/></svg>
+            <svg id="tl-icon-pause" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
+          <button id="tl-btn-loop" title="Зациклить анимацию" class="w-7 h-7 rounded bg-[#f5792a]/25 border border-[#f5792a] text-[#ff9f43] flex items-center justify-center transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+        </div>
+
+        <!-- Right: Frame Counter & FPS -->
+        <div class="flex items-center gap-1.5 shrink-0 text-[11px]">
+          <div class="flex items-center gap-1 bg-[#1e1e1e] px-2 py-0.5 rounded border border-[#3a3a3a]">
+            <span class="text-[#888] hidden sm:inline">Кадр:</span>
+            <input id="tl-frame-input" type="number" min="1" max="120" value="1" class="w-9 bg-transparent text-center font-mono-code font-bold text-[#ff9f43] outline-none" />
+            <span class="text-[#666] font-mono-code">/120</span>
+          </div>
+          <select id="tl-fps-select" class="bg-[#1e1e1e] border border-[#3a3a3a] rounded px-1.5 py-0.5 text-[11px] font-mono-code text-[#ccc] outline-none hidden sm:block">
+            <option value="24">24 FPS</option>
+            <option value="30" selected>30 FPS</option>
+            <option value="60">60 FPS</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Interactive Timeline Track -->
+      <div id="timeline-track-area" class="flex-1 relative bg-[#1a1a1a] mx-2.5 my-1.5 rounded-lg border border-[#303030] overflow-hidden cursor-ew-resize touch-none">
+        <div id="timeline-ruler" class="absolute inset-x-0 top-0 h-[20px] bg-[#222222] border-b border-[#323232] pointer-events-none"></div>
+        <div id="timeline-keyframes" class="absolute inset-x-0 top-[20px] bottom-0"></div>
+        <div id="timeline-playhead" class="absolute top-0 bottom-0 w-[2px] bg-[#4c8ef7] pointer-events-none z-20" style="left: 0%;">
+          <div id="playhead-badge" class="absolute -top-0.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#4c8ef7] text-white text-[9px] font-mono-code font-bold shadow-md">1</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- STATUS BAR (как в Blender: подсказки мыши слева, статистика справа)   -->
+  <!-- ===================================================================== -->
+  <footer class="status-bar h-[22px] shrink-0 bg-[#303030] border-t border-[#101010] px-2.5 flex items-center justify-between gap-3 z-30 overflow-hidden whitespace-nowrap">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="hidden sm:inline"><kbd>ЛКМ</kbd> Выбор</span>
+      <span class="hidden md:inline"><kbd>ЛКМ</kbd>+тяни — Вращение</span>
+      <span class="hidden md:inline"><kbd>ПКМ</kbd>+тяни — Сдвиг</span>
+      <span class="hidden lg:inline"><kbd>Колесо</kbd> Масштаб вида</span>
+      <span class="sm:hidden truncate">Касание: вращать · два пальца: приблизить</span>
+    </div>
+    <div class="flex items-center gap-3 shrink-0">
+      <span class="hidden sm:inline">Объектов: <b id="sb-objects">0</b></span>
+      <span class="hidden sm:inline">Вершин: <b id="sb-verts">0</b></span>
+      <span class="hidden sm:inline" title="Учебный симулятор, не является программой Blender">3D Web Studio · учебная версия</span>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- 3. STARTUP / STARTER SCENES MODAL (5 SCENES, CLICK-OUTSIDE CLOSES)    -->
+  <!-- ===================================================================== -->
+  <div id="scenes-modal" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="modal-card relative w-full max-w-[680px] max-h-[90dvh] overflow-y-auto bg-[#1e1e23] border border-[#3e3e48] rounded-2xl shadow-2xl">
+      <!-- Header -->
+      <div class="px-5 py-4 bg-[#26262c] border-b border-[#33333d] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <svg class="w-9 h-9 shrink-0" viewBox="0 0 32 32" fill="none">
+            <polygon points="16,3 28,9.5 16,16 4,9.5" fill="#ff9650" />
+            <polygon points="4,9.5 16,16 16,29 4,22.5" fill="#f5792a" />
+            <polygon points="28,9.5 28,22.5 16,29 16,16" fill="#4c8ef7" />
+            <polyline points="16,3 28,9.5 28,22.5 16,29 4,22.5 4,9.5 16,3" stroke="#181818" stroke-width="1.3" stroke-linejoin="round" />
+          </svg>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold text-white leading-tight">3D Web Studio — Учебный 3D-симулятор</h1>
+            <p class="text-[11px] text-[#9e9eab]">Выберите учебную сцену для практики моделирования, материалов и анимации</p>
+          </div>
+        </div>
+        <button id="scenes-close-btn" title="Закрыть окно" class="w-7 h-7 rounded-lg bg-[#32323a] hover:bg-[#454550] text-[#bbb] hover:text-white flex items-center justify-center transition">✕</button>
+      </div>
+
+      <!-- 5 Starter Scenes Grid -->
+      <div class="p-4 sm:p-5 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Scene 1: Educational House (Default) -->
+          <button class="scene-preset-card sm:col-span-2 group text-left p-3.5 rounded-xl bg-gradient-to-r from-[#2b2520] to-[#23252d] hover:from-[#362c24] hover:to-[#292d38] border border-[#f5792a]/60 hover:border-[#ff9f43] transition flex items-center gap-3.5" data-scene="house">
+            <div class="w-12 h-12 rounded-xl bg-[#f5792a]/20 border border-[#f5792a]/50 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition-transform">🏠</div>
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-white flex items-center gap-2">
+                <span>Учебный домик</span>
+                <span class="text-[9px] px-1.5 py-0.5 rounded bg-[#f5792a]/25 text-[#ffaa55] font-semibold">Сцена из курса</span>
+              </div>
+              <div class="text-[11px] text-[#abaab8] mt-0.5">Жилой дом со стенами, скатной крышей, дверью и светящимися окнами — редактируйте каждый элемент</div>
+            </div>
+          </button>
+
+          <!-- Scene 2: Classic Cube -->
+          <button class="scene-preset-card group text-left p-3 rounded-xl bg-[#25252c] hover:bg-[#2d2d36] border border-[#383844] hover:border-[#f5792a] transition flex items-center gap-3" data-scene="cube">
+            <div class="w-10 h-10 rounded-lg bg-[#32323c] border border-[#484856] flex items-center justify-center text-xl shrink-0">🧊</div>
+            <div>
+              <div class="font-bold text-[13px] text-white group-hover:text-[#ff9f43]">Классический Куб</div>
+              <div class="text-[11px] text-[#9898a6]">Базовый куб + студийный свет для старта</div>
+            </div>
+          </button>
+
+          <!-- Scene 3: Neon Donut -->
+          <button class="scene-preset-card group text-left p-3 rounded-xl bg-[#25252c] hover:bg-[#2d2d36] border border-[#383844] hover:border-[#ff4d8d] transition flex items-center gap-3" data-scene="donut">
+            <div class="w-10 h-10 rounded-lg bg-[#ff4d8d]/20 border border-[#ff4d8d]/45 flex items-center justify-center text-xl shrink-0">🍩</div>
+            <div>
+              <div class="font-bold text-[13px] text-white group-hover:text-[#ff76a8] flex items-center gap-1.5">
+                <span>Неоновый Пончик</span>
+                <span class="text-[9px] px-1.5 py-0.5 rounded bg-[#ff4d8d]/20 text-[#ff85b3]">Аним.</span>
+              </div>
+              <div class="text-[11px] text-[#9898a6]">Глазурь, посыпка и ключевые кадры</div>
+            </div>
+          </button>
+
+          <!-- Scene 4: Sci-Fi Crystals -->
+          <button class="scene-preset-card group text-left p-3 rounded-xl bg-[#25252c] hover:bg-[#2d2d36] border border-[#383844] hover:border-[#4c8ef7] transition flex items-center gap-3" data-scene="scifi">
+            <div class="w-10 h-10 rounded-lg bg-[#4c8ef7]/20 border border-[#4c8ef7]/45 flex items-center justify-center text-xl shrink-0">💎</div>
+            <div>
+              <div class="font-bold text-[13px] text-white group-hover:text-[#7ab3ff] flex items-center gap-1.5">
+                <span>Сай-Фай Кристаллы</span>
+                <span class="text-[9px] px-1.5 py-0.5 rounded bg-[#4c8ef7]/20 text-[#85bcff]">Аним.</span>
+              </div>
+              <div class="text-[11px] text-[#9898a6]">Левитирующие кристаллы и сетка</div>
+            </div>
+          </button>
+
+          <!-- Scene 5: Empty Scene -->
+          <button class="scene-preset-card group text-left p-3 rounded-xl bg-[#25252c] hover:bg-[#2d2d36] border border-[#383844] hover:border-[#6ec445] transition flex items-center gap-3" data-scene="empty">
+            <div class="w-10 h-10 rounded-lg bg-[#2a332a] border border-[#425442] flex items-center justify-center text-xl shrink-0">🌌</div>
+            <div>
+              <div class="font-bold text-[13px] text-white group-hover:text-[#8be263]">Пустая сцена</div>
+              <div class="text-[11px] text-[#9898a6]">Чистая сетка для создания с нуля</div>
+            </div>
+          </button>
+        </div>
+
+        <div class="pt-2.5 border-t border-[#2f2f38] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8a8a98]">
+          <span>ЛКМ — вращение • ПКМ — сдвиг • Колесо — зум • <b class="text-[#ddd]">Tab</b> — Edit Mode</span>
+          <button id="scenes-open-help" class="text-[#ff9f43] hover:underline font-semibold">Справка и лицензия</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. HELP & LICENSE MODAL («Справка и лицензия»)                        -->
+  <!-- ===================================================================== -->
+  <div id="help-modal" class="hidden fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="modal-card w-full max-w-xl max-h-[88dvh] overflow-y-auto bg-[#202025] border border-[#40404a] rounded-2xl shadow-2xl flex flex-col">
+      <div class="px-5 py-3.5 bg-[#292930] border-b border-[#34343e] flex items-center justify-between">
+        <div class="font-bold text-sm text-white flex items-center gap-2">
+          <span class="text-[#ff9650]">📘</span>
+          <span>Справка по горячим клавишам и лицензия</span>
+        </div>
+        <button id="help-close-btn" class="w-7 h-7 rounded-md bg-[#36363e] hover:bg-[#4a4a55] text-[#ccc] hover:text-white flex items-center justify-center transition">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <!-- Hotkeys Grid -->
+        <div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-[#9a9aa8] mb-2.5">Горячие клавиши 3D-студии</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Object / Edit Mode</span><span class="keycap">Tab</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Переместить / Вращать / Масштаб</span><span class="keycap">G / R / S</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Добавить 3D-примитив</span><span class="keycap">Shift + A</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Режимы шейдинга</span><span class="keycap">Z</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Вытянуть верх (в Edit Mode)</span><span class="keycap">E</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Дублировать / Удалить</span><span class="keycap">Shift+D / X</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Ключевой кадр / Плей</span><span class="keycap">I / Space</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Фокус / Персп.-Орто</span><span class="keycap">F / 5</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Виды: Спер. / Справ. / Сверху</span><span class="keycap">1 / 3 / 7</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#1a1a1f] px-3 py-2 rounded-lg border border-[#30303a]">
+              <span class="text-[#d4d4dc]">Рендер PNG / Отмена</span><span class="keycap">F12 / Ctrl+Z</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Legal & Copyright Notice -->
+        <div class="bg-[#181a20] border border-[#343947] rounded-xl p-3.5 space-y-1.5">
+          <div class="font-semibold text-[#ff9f43] text-[12px]">Правовая информация и открытые лицензии</div>
+          <p class="text-[#c5c7d0] leading-relaxed">
+            Учебный веб-симулятор 3D-моделирования. Не является официальным продуктом Blender Foundation. Реализован на базе Three.js (лицензия MIT).
+          </p>
+          <p class="text-[#8e92a0] text-[11px] leading-relaxed">
+            Создано для образовательных целей в рамках учебного курса по основам 3D-графики. Интерфейс и горячие клавиши адаптированы для отработки базовых навыков в браузере на ПК, ноутбуках и мобильных устройствах.
+          </p>
+        </div>
+
+        <div class="flex justify-end">
+          <button id="help-close-btn-2" class="px-4 py-2 rounded-lg bg-[#f5792a] hover:bg-[#ff9650] text-white font-semibold transition">Понятно</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 5. RADIAL PIE MENU CONTAINER                                          -->
+  <!-- ===================================================================== -->
+  <div id="pie-root" class="hidden"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. RENDER RESULT MODAL (F12)                                          -->
+  <!-- ===================================================================== -->
+  <div id="render-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="modal-card w-full max-w-3xl bg-[#222226] border border-[#42424a] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-4 py-3 bg-[#2b2b30] border-b border-[#18181b] flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-[#ff9650]">📷</span>
+          <span class="font-bold text-sm text-white">Рендер сцены — Результат (F12)</span>
+          <span id="render-status-badge" class="text-[10px] px-2 py-0.5 rounded bg-[#f5792a]/25 text-[#ff9f43] font-mono-code">Рендеринг...</span>
+        </div>
+        <button id="render-close-btn" class="w-7 h-7 rounded-md bg-[#36363d] hover:bg-[#4b4b55] text-[#ccc] hover:text-white flex items-center justify-center transition">✕</button>
+      </div>
+
+      <div class="h-1.5 w-full bg-[#18181b] overflow-hidden">
+        <div id="render-progress-bar" class="h-full bg-gradient-to-r from-[#f5792a] via-[#ffae42] to-[#4c8ef7] transition-all duration-150" style="width: 0%"></div>
+      </div>
+
+      <div class="relative bg-[#141418] aspect-video max-h-[58dvh] flex items-center justify-center overflow-hidden">
+        <img id="render-preview-img" alt="Готовый рендер 3D-сцены" class="w-full h-full object-contain opacity-0 transition-opacity duration-400" />
+        <div id="render-loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3">
+          <div class="w-9 h-9 rounded-full border-2 border-[#f5792a] border-t-transparent animate-spin"></div>
+          <div id="render-loader-text" class="text-xs font-mono-code text-[#bbb]">Просчёт освещения... Сэмпл 1 / 64</div>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 bg-[#28282d] border-t border-[#18181b] flex flex-wrap items-center justify-between gap-2">
+        <div id="render-meta" class="text-[11px] font-mono-code text-[#9a9aa6]">Разрешение: — • WebGL PBR</div>
+        <div class="flex items-center gap-2">
+          <button id="render-download-btn" disabled class="px-4 py-2 rounded-lg bg-gradient-to-r from-[#f5792a] to-[#ff9650] disabled:opacity-40 text-white font-semibold text-xs flex items-center gap-1.5 shadow-lg transition hover:brightness-110 active:scale-95">
+            <span>⬇️ Скачать PNG</span>
+          </button>
+          <button id="render-close-btn-2" class="px-4 py-2 rounded-lg bg-[#35353d] hover:bg-[#44444e] text-[#ddd] font-medium text-xs transition">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 7. TOAST NOTIFICATIONS CONTAINER                                      -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed bottom-[150px] left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-1.5 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 8. MAIN 3D STUDIO ENGINE (THREE.JS + MODIFIERS + EDIT MODE + TIMELINE)-->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /* =====================================================================
+     * DEVICE DETECTION & GLOBAL APPLICATION STATE
+     * ===================================================================== */
+    const TOTAL_FRAMES = 120;
+    const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    const isSmallScreen = window.matchMedia('(max-width: 768px)').matches;
+    const isLowPowerDevice = isSmallScreen || isTouchDevice || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+
+    const state = {
+      objects: [],             // User-editable root objects in scene
+      selected: null,          // Currently selected root object
+      mode: 'object',          // 'object' | 'edit'
+      activeTool: 'translate', // 'select' | 'translate' | 'rotate' | 'scale'
+      snapEnabled: false,      // Grid snapping (0.5 units / 15 deg)
+      shadingMode: 'rendered', // 'wireframe' | 'solid' | 'material' | 'rendered'
+      qualitySetting: 'auto',  // 'auto' | 'high' | 'medium' | 'eco'
+      effectiveQuality: isLowPowerDevice ? 'medium' : 'high',
+      isOrtho: false,
+      currentFrame: 1,
+      isPlaying: false,
+      loop: true,
+      fps: 30,
+      lastFrameTime: 0,
+      undoStack: [],
+      idCounter: 1,
+      mouseX: window.innerWidth / 2,
+      mouseY: window.innerHeight / 2,
+      scenesModalOpen: true,
+      cameraAnim: null,
+      fpsFrames: 0,
+      fpsLastCheck: performance.now()
+    };
+
+    /* =====================================================================
+     * DOM REFERENCES
+     * ===================================================================== */
+    const vpContainer = document.getElementById('viewport-container');
+    const canvas = document.getElementById('three-canvas');
+    const outlinerList = document.getElementById('outliner-list');
+    const navGizmoCanvas = document.getElementById('nav-gizmo-canvas');
+    const navGizmoCtx = navGizmoCanvas.getContext('2d');
+    const rightSidebar = document.getElementById('right-sidebar');
+    const drawerBackdrop = document.getElementById('drawer-backdrop');
+    const timelinePanel = document.getElementById('timeline-panel');
+    const modeSwitcher = document.getElementById('mode-switcher');
+    const editModeBar = document.getElementById('edit-mode-bar');
+
+    /* =====================================================================
+     * TOAST NOTIFICATION SYSTEM (NO alert() / confirm())
+     * ===================================================================== */
+    function showToast(message, icon = '✨') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-item px-3.5 py-1.5 rounded-full bg-[#24242a]/95 backdrop-blur-md border border-[#4a4a55] text-[#f2f2f2] text-xs font-medium shadow-xl flex items-center gap-2 max-w-[90vw]';
+      el.innerHTML = `<span>${icon}</span><span class="truncate">${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.transition = 'opacity 0.22s, transform 0.22s';
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 240);
+      }, 2100);
+    }
+
+    /* =====================================================================
+     * THREE.JS CORE INITIALIZATION WITH ERROR HANDLING
+     * ===================================================================== */
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: !isSmallScreen,
+        preserveDrawingBuffer: true,
+        powerPreference: 'high-performance'
+      });
+    } catch (err) {
+      console.error('WebGL init error:', err);
+      document.getElementById('webgl-fallback').classList.remove('hidden');
+      throw err;
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#3b3b3b');
+
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+
+    // Procedural Studio Environment Map (PBR reflections for Gold, Chrome, Glass)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTexture;
+
+    // Perspective & Orthographic Cameras
+    const perspCamera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+    perspCamera.position.set(6.4, 4.6, 7.2);
+
+    const orthoCamera = new THREE.OrthographicCamera(-6, 6, 6, -6, -100, 200);
+    orthoCamera.position.copy(perspCamera.position);
+
+    let activeCamera = perspCamera;
+
+    // OrbitControls
+    const orbitControls = new OrbitControls(activeCamera, renderer.domElement);
+    orbitControls.enableDamping = true;
+    orbitControls.dampingFactor = 0.075;
+    orbitControls.maxDistance = 60;
+    orbitControls.minDistance = 1.2;
+
+    // TransformControls (G / R / S Gizmo, enlarged on touchscreens)
+    const transformControls = new TransformControls(activeCamera, renderer.domElement);
+    transformControls.setSize(isTouchDevice ? 1.05 : 0.85);
+    scene.add(transformControls);
+
+    let transformStartSnapshot = null;
+    transformControls.addEventListener('dragging-changed', (e) => {
+      orbitControls.enabled = !e.value;
+      if (e.value && state.selected) {
+        transformStartSnapshot = captureTransform(state.selected);
+      } else if (!e.value && state.selected && transformStartSnapshot) {
+        const after = captureTransform(state.selected);
+        pushUndo({
+          type: 'transform',
+          objId: state.selected.userData.uid,
+          before: transformStartSnapshot,
+          after
+        });
+        transformStartSnapshot = null;
+      }
+    });
+
+    transformControls.addEventListener('objectChange', () => {
+      if (state.selected) {
+        syncTransformInputs();
+      }
+    });
+
+    // Grid, Axes & Shadow Floor
+    const helpersGroup = new THREE.Group();
+    scene.add(helpersGroup);
+
+    const gridHelper = new THREE.GridHelper(30, 30, 0x5b5b5b, 0x4a4a4a);
+    gridHelper.material.transparent = true;
+    gridHelper.material.opacity = 0.7;
+    helpersGroup.add(gridHelper);
+    // Оси пола: красная X и зелёная Y (в Three.js это ось Z), как в Blender
+    [[new THREE.Vector3(-15, 0.002, 0), new THREE.Vector3(15, 0.002, 0), 0xe0484d],
+     [new THREE.Vector3(0, 0.002, -15), new THREE.Vector3(0, 0.002, 15), 0x7fbf4a]].forEach(([a, b, col]) => {
+      const ax = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.85 }));
+      ax.raycast = () => {};
+      helpersGroup.add(ax);
+    });
+    // 3D-курсор в начале координат: красно-белое кольцо с крестом
+    (function () {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.012, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }));
+      ring.rotation.x = Math.PI / 2;
+      const dash = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.014, 6, 40, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd8372c, depthTest: false }));
+      dash.rotation.x = Math.PI / 2;
+      g.add(ring, dash);
+      const cross = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-0.28, 0, 0), new THREE.Vector3(-0.12, 0, 0), new THREE.Vector3(0.12, 0, 0), new THREE.Vector3(0.28, 0, 0),
+        new THREE.Vector3(0, 0, -0.28), new THREE.Vector3(0, 0, -0.12), new THREE.Vector3(0, 0, 0.12), new THREE.Vector3(0, 0, 0.28)]),
+        new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }));
+      g.add(cross);
+      g.traverse(o => { o.renderOrder = 999; o.raycast = () => {}; });
+      helpersGroup.add(g);
+    })();
+
+    function createAxisLine(dir, color) {
+      const grp = new THREE.Group();
+      const matPos = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
+      const matNeg = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.25 });
+      grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.005, 0), dir.clone().multiplyScalar(15)]), matPos));
+      grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.005, 0), dir.clone().multiplyScalar(-15)]), matNeg));
+      return grp;
+    }
+    helpersGroup.add(createAxisLine(new THREE.Vector3(1, 0, 0), 0xe84c5c)); // X Red
+    helpersGroup.add(createAxisLine(new THREE.Vector3(0, 0, 1), 0x4c8ef7)); // Z Blue
+
+    const shadowFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.ShadowMaterial({ opacity: 0.34 })
+    );
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.position.y = -0.003;
+    shadowFloor.receiveShadow = true;
+    scene.add(shadowFloor);
+
+    // World Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xcce0ff, 0x2a2420, 0.55);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff5e6, 2.2);
+    sunLight.position.set(7, 11, 7);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(isLowPowerDevice ? 1024 : 2048, isLowPowerDevice ? 1024 : 2048);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 40;
+    sunLight.shadow.camera.left = -12;
+    sunLight.shadow.camera.right = 12;
+    sunLight.shadow.camera.top = 12;
+    sunLight.shadow.camera.bottom = -12;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Shared Shading Materials
+    const solidMaterialSmooth = new THREE.MeshStandardMaterial({ color: 0xbcbcc4, roughness: 0.6, metalness: 0.08, flatShading: false });
+    const solidMaterialFlat = new THREE.MeshStandardMaterial({ color: 0xbcbcc4, roughness: 0.6, metalness: 0.08, flatShading: true });
+    const wireMaterialDefault = new THREE.MeshBasicMaterial({ color: 0xd0d0d8, wireframe: true });
+    const wireMaterialSelected = new THREE.MeshBasicMaterial({ color: 0xff8c1a, wireframe: true });
+
+    /* =====================================================================
+     * QUALITY PRESETS (AUTO / HIGH / MEDIUM / ECO FOR WEAK PCs)
+     * ===================================================================== */
+    function applyGraphicsQuality(setting) {
+      state.qualitySetting = setting;
+      const effective = setting === 'auto' ? (isLowPowerDevice ? 'medium' : 'high') : setting;
+      state.effectiveQuality = effective;
+
+      const dpr = window.devicePixelRatio || 1;
+      if (effective === 'high') {
+        renderer.setPixelRatio(Math.min(dpr, 2));
+        sunLight.shadow.mapSize.set(2048, 2048);
+      } else if (effective === 'medium') {
+        renderer.setPixelRatio(Math.min(dpr, 1.35));
+        sunLight.shadow.mapSize.set(1024, 1024);
+      } else {
+        // Eco mode for weak school laptops
+        renderer.setPixelRatio(1);
+        sunLight.shadow.mapSize.set(512, 512);
+      }
+
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+
+      const allowShadows = (effective !== 'eco') && (state.shadingMode === 'rendered');
+      renderer.shadowMap.enabled = allowShadows;
+      sunLight.castShadow = allowShadows;
+      shadowFloor.visible = allowShadows;
+      scene.environment = (effective !== 'eco' && (state.shadingMode === 'rendered' || state.shadingMode === 'material')) ? envTexture : null;
+
+      state.objects.forEach(o => {
+        if (o.userData.isLightObj) {
+          o.userData.light.castShadow = (effective === 'high') && allowShadows;
+        }
+      });
+
+      const badgeMap = { high: 'Высокое', medium: 'Среднее', eco: 'Эко' };
+      document.getElementById('quality-active-badge').textContent =
+        setting === 'auto' ? `Авто (${badgeMap[effective]})` : badgeMap[effective];
+
+      updateViewportSize();
+    }
+
+    /* =====================================================================
+     * RESPONSIVE CANVAS RESIZE
+     * ===================================================================== */
+    function updateViewportSize() {
+      const w = vpContainer.clientWidth || window.innerWidth;
+      const h = vpContainer.clientHeight || window.innerHeight;
+      renderer.setSize(w, h, false);
+
+      const aspect = w / Math.max(1, h);
+      perspCamera.aspect = aspect;
+      // Портретный экран (телефон): расширяем вертикальный FOV, чтобы сцена помещалась по ширине
+      perspCamera.fov = aspect < 1 ? Math.min(85, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(22.5)) / aspect))) : 45;
+      perspCamera.updateProjectionMatrix();
+
+      const frustum = aspect < 1 ? 6.5 / aspect : 6.5;
+      orthoCamera.left = -frustum * aspect;
+      orthoCamera.right = frustum * aspect;
+      orthoCamera.top = frustum;
+      orthoCamera.bottom = -frustum;
+      orthoCamera.updateProjectionMatrix();
+    }
+    const resizeObserver = new ResizeObserver(updateViewportSize);
+    resizeObserver.observe(vpContainer);
+
+    /* =====================================================================
+     * OBJECT FACTORY (10 PRIMITIVES + POINT LIGHT) & PROPER DISPOSAL
+     * ===================================================================== */
+    const OBJECT_CATALOG = {
+      cube:        { label: 'Куб',        icon: '🧊' },
+      sphere:      { label: 'UV-Сфера',   icon: '⚪' },
+      icosahedron: { label: 'Икосфера',   icon: '💎' },
+      cylinder:    { label: 'Цилиндр',    icon: '🛢️' },
+      cone:        { label: 'Конус',      icon: '🔺' },
+      torus:       { label: 'Тор',        icon: '🍩' },
+      torusknot:   { label: 'Узел Тора',  icon: '🪢' },
+      plane:       { label: 'Плоскость',  icon: '⬜' },
+      pyramid:     { label: 'Пирамида',   icon: '⛺' },
+      light:       { label: 'Свет',       icon: '💡' }
+    };
+
+    function createGeometryByType(type, subdivLevel = 0) {
+      const s = Math.max(0, Math.min(3, subdivLevel));
+      switch (type) {
+        case 'cube': {
+          const seg = [4, 8, 14, 22][s];
+          return new THREE.BoxGeometry(1.8, 1.8, 1.8, seg, seg, seg);
+        }
+        case 'sphere': {
+          const w = [24, 36, 48, 64][s];
+          const h = [16, 24, 32, 44][s];
+          return new THREE.SphereGeometry(1.1, w, h);
+        }
+        case 'icosahedron':
+          return new THREE.IcosahedronGeometry(1.15, s);
+        case 'cylinder': {
+          const rad = [20, 32, 48, 64][s];
+          const ht = [4, 10, 16, 24][s];
+          return new THREE.CylinderGeometry(0.9, 0.9, 2.0, rad, ht);
+        }
+        case 'cone': {
+          const rad = [20, 32, 48, 64][s];
+          const ht = [4, 10, 16, 24][s];
+          return new THREE.ConeGeometry(1.0, 2.0, rad, ht);
+        }
+        case 'torus': {
+          const rSeg = [18, 28, 36, 48][s];
+          const tSeg = [36, 56, 72, 96][s];
+          return new THREE.TorusGeometry(1.1, 0.42, rSeg, tSeg);
+        }
+        case 'torusknot': {
+          const tSeg = [80, 120, 160, 200][s];
+          const rSeg = [14, 20, 28, 36][s];
+          return new THREE.TorusKnotGeometry(0.9, 0.3, tSeg, rSeg);
+        }
+        case 'plane': {
+          const seg = [8, 16, 26, 40][s];
+          return new THREE.PlaneGeometry(3.2, 3.2, seg, seg);
+        }
+        case 'pyramid': {
+          const ht = [3, 6, 12, 20][s];
+          return new THREE.ConeGeometry(1.2, 1.8, 4, ht);
+        }
+        default:
+          return new THREE.BoxGeometry(1.6, 1.6, 1.6, 6, 6, 6);
+      }
+    }
+
+    function disposeObjectResources(obj) {
+      if (!obj) return;
+      obj.traverse(child => {
+        if (child.geometry && child !== obj && child.geometry !== obj.geometry) {
+          child.geometry.dispose();
+        }
+        if (child.material && child !== obj) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach(m => {
+            if (m && m !== solidMaterialSmooth && m !== solidMaterialFlat && m !== wireMaterialDefault && m !== wireMaterialSelected && m !== obj.userData?.pbrMaterial) {
+              m.dispose();
+            }
+          });
+        }
+      });
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.userData?.pbrMaterial) obj.userData.pbrMaterial.dispose();
+    }
+
+    function createEditableObject(type, options = {}) {
+      const uid = 'obj_' + (state.idCounter++);
+      const info = OBJECT_CATALOG[type] || OBJECT_CATALOG.cube;
+      const name = options.name || `${info.label}.${String(state.idCounter - 1).padStart(3, '0')}`;
+
+      let root;
+      if (type === 'light') {
+        root = new THREE.Group();
+        const ptLight = new THREE.PointLight(options.color || 0xffe4b5, options.intensity ?? 18, 28, 1.6);
+        ptLight.castShadow = (state.effectiveQuality === 'high') && (state.shadingMode === 'rendered');
+        ptLight.shadow.bias = -0.001;
+        root.add(ptLight);
+
+        const bulbMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 14, 14),
+          new THREE.MeshBasicMaterial({ color: options.color || 0xffe4b5 })
+        );
+        bulbMesh.name = '__lightBulb';
+        root.add(bulbMesh);
+
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.3, 0.35, 24),
+          new THREE.MeshBasicMaterial({ color: 0xffaa44, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        );
+        halo.name = '__lightHalo';
+        root.add(halo);
+
+        root.userData = {
+          uid,
+          type: 'light',
+          isLightObj: true,
+          light: ptLight,
+          bulbMesh,
+          halo,
+          keyframes: [],
+          modifiers: {
+            displace: { enabled: false, strength: 0.2, freq: 3.0 },
+            array: { enabled: false, count: 3, x: 2.2, y: 0, z: 0 },
+            mirror: { x: false, z: false },
+            wireframe: { enabled: false, color: '#ff9650' },
+            spin: { enabled: false, speed: 1.0 }
+          }
+        };
+        root.position.set(options.x ?? 2.5, options.y ?? 3.4, options.z ?? 2.5);
+      } else {
+        const subdiv = options.subdivLevel ?? 0;
+        const geom = createGeometryByType(type, subdiv);
+        // Pristine positions for Reset Mesh; originalPositions for Edit Mode sculpting + Displace base
+        geom.userData.pristinePositions = new Float32Array(geom.attributes.position.array);
+        geom.userData.originalPositions = new Float32Array(geom.attributes.position.array);
+
+        const pbrMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(options.color || '#d2d4dc'),
+          metalness: options.metalness ?? 0.1,
+          roughness: options.roughness ?? 0.42,
+          emissive: new THREE.Color(options.emissive || '#000000'),
+          emissiveIntensity: options.emissiveIntensity ?? 0,
+          transparent: (options.opacity ?? 1) < 1,
+          opacity: options.opacity ?? 1,
+          flatShading: options.flatShading ?? (type === 'icosahedron' || type === 'pyramid'),
+          side: type === 'plane' ? THREE.DoubleSide : THREE.FrontSide
+        });
+
+        root = new THREE.Mesh(geom, pbrMat);
+        root.castShadow = true;
+        root.receiveShadow = true;
+
+        if (type === 'plane') root.rotation.x = -Math.PI / 2;
+        root.position.set(options.x ?? 0, options.y ?? (type === 'plane' ? 0.02 : 1.0), options.z ?? 0);
+        if (options.rot) root.rotation.set(...options.rot);
+        if (options.scale) root.scale.set(...options.scale);
+
+        root.userData = {
+          uid,
+          type,
+          isLightObj: false,
+          subdivLevel: subdiv,
+          pbrMaterial: pbrMat,
+          keyframes: [],
+          modifiers: {
+            displace: { enabled: false, strength: 0.2, freq: 3.0 },
+            array: { enabled: false, count: 3, x: 2.2, y: 0, z: 0 },
+            mirror: { x: false, z: false },
+            wireframe: { enabled: false, color: '#ff9650' },
+            spin: { enabled: options.autoSpin ?? false, speed: options.spinSpeed ?? 1.0 }
+          }
+        };
+      }
+
+      root.name = name;
+      scene.add(root);
+      state.objects.push(root);
+      applyShadingModeToObject(root);
+      return root;
+    }
+
+    /* =====================================================================
+     * OBJECT MODE & EDIT MODE (TAB)
+     * ===================================================================== */
+    function clearEditModeVisuals(obj) {
+      if (!obj) return;
+      ['__editWireOverlay', '__editVertsOverlay'].forEach(tag => {
+        const helper = obj.getObjectByName(tag);
+        if (helper) {
+          if (helper.material) helper.material.dispose();
+          obj.remove(helper);
+        }
+      });
+    }
+
+    function attachEditModeVisuals(obj) {
+      if (!obj || obj.userData.isLightObj) return;
+      clearEditModeVisuals(obj);
+
+      // Authentic orange mesh wireframe overlay (shares geometry -> updates live!)
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: 0xff8c1a,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.92,
+        depthTest: true
+      });
+      const wireMesh = new THREE.Mesh(obj.geometry, wireMat);
+      wireMesh.name = '__editWireOverlay';
+      wireMesh.scale.setScalar(1.004);
+      wireMesh.userData.parentEditable = obj;
+      obj.add(wireMesh);
+
+      // Authentic orange vertex dots overlay
+      const ptsMat = new THREE.PointsMaterial({
+        color: 0xffb347,
+        size: isTouchDevice ? 5.5 : 4.2,
+        sizeAttenuation: false
+      });
+      const pts = new THREE.Points(obj.geometry, ptsMat);
+      pts.name = '__editVertsOverlay';
+      pts.scale.setScalar(1.006);
+      pts.userData.parentEditable = obj;
+      obj.add(pts);
+    }
+
+    function setStudioMode(newMode) {
+      if (newMode === 'edit') {
+        if (!state.selected || state.selected.userData.isLightObj) {
+          modeSwitcher.value = 'object';
+          showToast('Выберите 3D-меш для входа в Edit Mode', '⚠️');
+          return;
+        }
+        state.mode = 'edit';
+        transformControls.detach();
+        attachEditModeVisuals(state.selected);
+        editModeBar.classList.remove('hidden');
+        document.getElementById('vp-mode-label').textContent = 'Edit Mode';
+        document.getElementById('vp-mode-dot').className = 'w-2 h-2 rounded-full bg-[#ff9650] animate-pulse';
+        modeSwitcher.value = 'edit';
+        showToast(`Edit Mode: ${state.selected.name}`, '✏️');
+      } else {
+        if (state.selected) clearEditModeVisuals(state.selected);
+        state.mode = 'object';
+        editModeBar.classList.add('hidden');
+        document.getElementById('vp-mode-label').textContent = 'Object Mode';
+        document.getElementById('vp-mode-dot').className = 'w-2 h-2 rounded-full bg-[#4c8ef7]';
+        modeSwitcher.value = 'object';
+        if (state.selected && state.activeTool !== 'select' && state.selected.visible) {
+          transformControls.attach(state.selected);
+          transformControls.setMode(state.activeTool);
+        }
+      }
+    }
+
+    function toggleStudioMode() {
+      setStudioMode(state.mode === 'object' ? 'edit' : 'object');
+    }
+
+    // Edit Mode Geometry Operations
+    function editSubdivideMesh() {
+      const obj = state.selected;
+      if (!obj || obj.userData.isLightObj) return;
+      const nextLevel = (obj.userData.subdivLevel || 0) + 1;
+      if (nextLevel > 3) {
+        showToast('Достигнут максимальный уровень детализации (3)', 'ℹ️');
+        return;
+      }
+      obj.userData.subdivLevel = nextLevel;
+      const newGeom = createGeometryByType(obj.userData.type, nextLevel);
+      newGeom.userData.pristinePositions = new Float32Array(newGeom.attributes.position.array);
+      newGeom.userData.originalPositions = new Float32Array(newGeom.attributes.position.array);
+
+      const oldGeom = obj.geometry;
+      obj.geometry = newGeom;
+      oldGeom.dispose();
+
+      applyAllModifiers(obj);
+      if (state.mode === 'edit') attachEditModeVisuals(obj);
+      updateSceneStats();
+      showToast(`Подразделение: уровень ${nextLevel} (${newGeom.attributes.position.count} вершин)`, '🔷');
+    }
+
+    function editExtrudeTop() {
+      const obj = state.selected;
+      if (!obj || obj.userData.isLightObj) return;
+      const geom = obj.geometry;
+      const orig = geom.userData.originalPositions;
+      if (!orig) return;
+
+      let minY = Infinity, maxY = -Infinity;
+      for (let i = 1; i < orig.length; i += 3) {
+        if (orig[i] < minY) minY = orig[i];
+        if (orig[i] > maxY) maxY = orig[i];
+      }
+      const threshold = minY + (maxY - minY) * 0.48;
+      let moved = 0;
+      for (let i = 1; i < orig.length; i += 3) {
+        if (orig[i] >= threshold) {
+          orig[i] += 0.35;
+          moved++;
+        }
+      }
+      if (moved === 0) {
+        // Fallback for flat plane: lift central region
+        for (let i = 0; i < orig.length; i += 3) {
+          if (Math.hypot(orig[i], orig[i + 1]) < 0.85) orig[i + 2] += 0.35;
+        }
+      }
+      applyAllModifiers(obj);
+      showToast('Верхние вершины вытянуты вверх (E)', '⬆️');
+    }
+
+    function editTaperTop() {
+      const obj = state.selected;
+      if (!obj || obj.userData.isLightObj) return;
+      const geom = obj.geometry;
+      const orig = geom.userData.originalPositions;
+      if (!orig) return;
+
+      let minY = Infinity, maxY = -Infinity;
+      for (let i = 1; i < orig.length; i += 3) {
+        if (orig[i] < minY) minY = orig[i];
+        if (orig[i] > maxY) maxY = orig[i];
+      }
+      const threshold = minY + (maxY - minY) * 0.48;
+      for (let i = 0; i < orig.length; i += 3) {
+        if (orig[i + 1] >= threshold) {
+          orig[i] *= 0.78;
+          orig[i + 2] *= 0.78;
+        }
+      }
+      applyAllModifiers(obj);
+      showToast('Верхняя часть сетки сужена к центру', '🔻');
+    }
+
+    function editToggleShade() {
+      const obj = state.selected;
+      if (!obj || obj.userData.isLightObj) return;
+      const m = obj.userData.pbrMaterial;
+      m.flatShading = !m.flatShading;
+      m.needsUpdate = true;
+      applyShadingModeToObject(obj);
+      updateSmoothFlatUI(m.flatShading);
+      showToast(`Затенение: ${m.flatShading ? 'Плоское (Flat)' : 'Гладкое (Smooth)'}`, '✨');
+    }
+
+    function editResetMesh() {
+      const obj = state.selected;
+      if (!obj || obj.userData.isLightObj) return;
+      obj.userData.subdivLevel = 0;
+      const freshGeom = createGeometryByType(obj.userData.type, 0);
+      freshGeom.userData.pristinePositions = new Float32Array(freshGeom.attributes.position.array);
+      freshGeom.userData.originalPositions = new Float32Array(freshGeom.attributes.position.array);
+
+      const oldGeom = obj.geometry;
+      obj.geometry = freshGeom;
+      oldGeom.dispose();
+
+      applyAllModifiers(obj);
+      if (state.mode === 'edit') attachEditModeVisuals(obj);
+      updateSceneStats();
+      showToast('Геометрия сетки сброшена к исходной', '↩️');
+    }
+
+    /* =====================================================================
+     * SELECTION, TRANSFORM & SNAP TO GRID
+     * ===================================================================== */
+    function selectObject(obj) {
+      if (state.mode === 'edit' && state.selected !== obj) {
+        setStudioMode('object');
+      }
+
+      state.selected = obj || null;
+
+      if (state.selected && state.selected.visible && state.activeTool !== 'select' && state.mode === 'object') {
+        transformControls.attach(state.selected);
+        transformControls.setMode(state.activeTool);
+      } else {
+        transformControls.detach();
+      }
+
+      if (state.shadingMode === 'wireframe') {
+        state.objects.forEach(applyShadingModeToObject);
+      }
+
+      updateUIForSelection();
+      renderTimelineKeyframes();
+    }
+
+    function setActiveTool(tool) {
+      if (state.mode === 'edit') setStudioMode('object');
+      state.activeTool = tool;
+      document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tool === tool);
+      });
+
+      if (tool === 'select') {
+        transformControls.detach();
+      } else if (state.selected && state.selected.visible) {
+        transformControls.attach(state.selected);
+        transformControls.setMode(tool);
+      }
+    }
+
+    function toggleSnapToGrid() {
+      state.snapEnabled = !state.snapEnabled;
+      transformControls.setTranslationSnap(state.snapEnabled ? 0.5 : null);
+      transformControls.setRotationSnap(state.snapEnabled ? THREE.MathUtils.degToRad(15) : null);
+      transformControls.setScaleSnap(state.snapEnabled ? 0.1 : null);
+
+      const btn = document.getElementById('btn-snap-toggle');
+      btn.classList.toggle('bg-[#f5792a]', state.snapEnabled);
+      btn.classList.toggle('border-[#ffae5c]', state.snapEnabled);
+      btn.classList.toggle('text-white', state.snapEnabled);
+      btn.classList.toggle('bg-[#2d2d2d]', !state.snapEnabled);
+      btn.classList.toggle('border-[#3e3e3e]', !state.snapEnabled);
+      btn.classList.toggle('text-[#bbb]', !state.snapEnabled);
+      showToast(state.snapEnabled ? 'Привязка к сетке ВКЛ (0.5 / 15°)' : 'Привязка к сетке ВЫКЛ', '🧲');
+    }
+
+    function captureTransform(obj) {
+      return {
+        pos: [obj.position.x, obj.position.y, obj.position.z],
+        rot: [obj.rotation.x, obj.rotation.y, obj.rotation.z],
+        scale: [obj.scale.x, obj.scale.y, obj.scale.z]
+      };
+    }
+
+    function applyTransform(obj, snap) {
+      obj.position.set(...snap.pos);
+      obj.rotation.set(...snap.rot);
+      obj.scale.set(...snap.scale);
+    }
+
+    function addObjectWithUndo(type, opts = {}) {
+      const obj = createEditableObject(type, opts);
+      selectObject(obj);
+      pushUndo({ type: 'add', objId: obj.userData.uid });
+      updateOutliner();
+      updateSceneStats();
+      showToast(`Добавлен: ${obj.name}`, OBJECT_CATALOG[type]?.icon || '✨');
+      return obj;
+    }
+
+    function duplicateSelected() {
+      if (!state.selected) {
+        showToast('Выберите объект для дублирования', '⚠️');
+        return;
+      }
+      if (state.mode === 'edit') setStudioMode('object');
+      const src = state.selected;
+      const opts = {
+        x: src.position.x + 0.7,
+        y: src.position.y,
+        z: src.position.z + 0.7,
+        rot: [src.rotation.x, src.rotation.y, src.rotation.z],
+        scale: [src.scale.x, src.scale.y, src.scale.z]
+      };
+      if (src.userData.isLightObj) {
+        opts.color = '#' + src.userData.light.color.getHexString();
+        opts.intensity = src.userData.light.intensity;
+      } else {
+        const m = src.userData.pbrMaterial;
+        opts.color = '#' + m.color.getHexString();
+        opts.metalness = m.metalness;
+        opts.roughness = m.roughness;
+        opts.emissive = '#' + m.emissive.getHexString();
+        opts.emissiveIntensity = m.emissiveIntensity;
+        opts.opacity = m.opacity;
+        opts.flatShading = m.flatShading;
+        opts.subdivLevel = src.userData.subdivLevel || 0;
+      }
+      const copy = createEditableObject(src.userData.type, opts);
+      if (!src.userData.isLightObj && src.geometry.userData.originalPositions) {
+        copy.geometry.userData.originalPositions = new Float32Array(src.geometry.userData.originalPositions);
+      }
+      copy.userData.modifiers = JSON.parse(JSON.stringify(src.userData.modifiers));
+      applyAllModifiers(copy);
+      selectObject(copy);
+      pushUndo({ type: 'add', objId: copy.userData.uid });
+      updateOutliner();
+      updateSceneStats();
+      showToast(`Дубликат создан: ${copy.name}`, '📋');
+    }
+
+    function deleteObject(obj, recordUndo = true) {
+      if (!obj) return;
+      const idx = state.objects.indexOf(obj);
+      if (idx === -1) return;
+
+      if (state.selected === obj) {
+        if (state.mode === 'edit') setStudioMode('object');
+        selectObject(null);
+      }
+      scene.remove(obj);
+      state.objects.splice(idx, 1);
+
+      if (recordUndo) {
+        pushUndo({ type: 'delete', obj });
+        showToast(`Удалён: ${obj.name}`, '🗑️');
+      } else {
+        disposeObjectResources(obj);
+      }
+
+      updateOutliner();
+      updateSceneStats();
+      renderTimelineKeyframes();
+    }
+
+    /* =====================================================================
+     * UNDO STACK (Ctrl+Z) WITH SAFE RESOURCE DISPOSAL
+     * ===================================================================== */
+    function pushUndo(action) {
+      state.undoStack.push(action);
+      if (state.undoStack.length > 30) {
+        const evicted = state.undoStack.shift();
+        if (evicted.type === 'delete' && evicted.obj && !state.objects.includes(evicted.obj)) {
+          disposeObjectResources(evicted.obj);
+        }
+      }
+    }
+
+    function performUndo() {
+      const action = state.undoStack.pop();
+      if (!action) {
+        showToast('Нечего отменять', '↩️');
+        return;
+      }
+      if (action.type === 'transform') {
+        const obj = state.objects.find(o => o.userData.uid === action.objId);
+        if (obj) {
+          applyTransform(obj, action.before);
+          syncTransformInputs();
+          showToast('Отмена трансформации', '↩️');
+        }
+      } else if (action.type === 'add') {
+        const obj = state.objects.find(o => o.userData.uid === action.objId);
+        if (obj) {
+          deleteObject(obj, false);
+          showToast('Отмена добавления объекта', '↩️');
+        }
+      } else if (action.type === 'delete') {
+        scene.add(action.obj);
+        state.objects.push(action.obj);
+        selectObject(action.obj);
+        updateOutliner();
+        updateSceneStats();
+        showToast(`Восстановлен: ${action.obj.name}`, '↩️');
+      }
+    }
+
+    /* =====================================================================
+     * NON-DESTRUCTIVE MODIFIERS (DISPLACE, ARRAY, MIRROR X/Z, WIRE, SPIN)
+     * ===================================================================== */
+    function applyDisplaceModifier(obj) {
+      if (obj.userData.isLightObj) return;
+      const geom = obj.geometry;
+      const orig = geom.userData.originalPositions;
+      if (!orig) return;
+
+      const cfg = obj.userData.modifiers.displace;
+      const posAttr = geom.attributes.position;
+      const arr = posAttr.array;
+
+      if (!cfg.enabled) {
+        arr.set(orig);
+      } else {
+        const str = cfg.strength;
+        const freq = cfg.freq;
+        for (let i = 0; i < orig.length; i += 3) {
+          const ox = orig[i], oy = orig[i + 1], oz = orig[i + 2];
+          const len = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1;
+          const wave = Math.sin(ox * freq + oy * freq * 0.7) * Math.cos(oz * freq - oy * freq * 0.5);
+          const disp = 1 + (wave * str) / Math.max(0.5, len);
+          arr[i] = ox * disp;
+          arr[i + 1] = oy * disp;
+          arr[i + 2] = oz * disp;
+        }
+      }
+      posAttr.needsUpdate = true;
+      geom.computeVertexNormals();
+    }
+
+    function applyArrayModifier(obj) {
+      if (obj.userData.isLightObj) return;
+      const existing = obj.getObjectByName('__arrayGroup');
+      if (existing) obj.remove(existing);
+
+      const cfg = obj.userData.modifiers.array;
+      if (!cfg.enabled || cfg.count < 2) return;
+
+      const grp = new THREE.Group();
+      grp.name = '__arrayGroup';
+      for (let i = 1; i < cfg.count; i++) {
+        const clone = new THREE.Mesh(obj.geometry, obj.material);
+        clone.position.set(cfg.x * i, cfg.y * i, cfg.z * i);
+        clone.castShadow = true;
+        clone.receiveShadow = true;
+        clone.userData.parentEditable = obj;
+        grp.add(clone);
+      }
+      obj.add(grp);
+    }
+
+    function applyMirrorModifier(obj) {
+      if (obj.userData.isLightObj) return;
+      const existing = obj.getObjectByName('__mirrorGroup');
+      if (existing) {
+        existing.children.forEach(c => {
+          if (c.material && c.material.userData?.isMirrorClone) c.material.dispose();
+        });
+        obj.remove(existing);
+      }
+
+      const cfg = obj.userData.modifiers.mirror;
+      if (!cfg || (!cfg.x && !cfg.z)) return;
+
+      const grp = new THREE.Group();
+      grp.name = '__mirrorGroup';
+
+      // Compute clean local offset based on bounding box so mirrored copy is immediately visible
+      obj.geometry.computeBoundingBox();
+      const size = new THREE.Vector3();
+      obj.geometry.boundingBox.getSize(size);
+      const offX = Math.max(2.1, size.x + 0.5);
+      const offZ = Math.max(2.1, size.z + 0.5);
+
+      const makeMirrorClone = (sx, sz, px, pz) => {
+        const cloneMat = obj.material.clone();
+        cloneMat.side = THREE.DoubleSide; // Prevents inside-out faces under negative scale
+        cloneMat.userData = { isMirrorClone: true };
+        const m = new THREE.Mesh(obj.geometry, cloneMat);
+        m.scale.set(sx, 1, sz);
+        m.position.set(px, 0, pz);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.userData.parentEditable = obj;
+        return m;
+      };
+
+      if (cfg.x) grp.add(makeMirrorClone(-1, 1, -offX, 0));
+      if (cfg.z) grp.add(makeMirrorClone(1, -1, 0, -offZ));
+      if (cfg.x && cfg.z) grp.add(makeMirrorClone(-1, -1, -offX, -offZ));
+
+      obj.add(grp);
+    }
+
+    function applyWireOverlayModifier(obj) {
+      if (obj.userData.isLightObj) return;
+      const existing = obj.getObjectByName('__wireOverlay');
+      if (existing) {
+        if (existing.material) existing.material.dispose();
+        obj.remove(existing);
+      }
+
+      const cfg = obj.userData.modifiers.wireframe;
+      if (!cfg.enabled) return;
+
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(cfg.color),
+        wireframe: true,
+        transparent: true,
+        opacity: 0.85
+      });
+      const wireMesh = new THREE.Mesh(obj.geometry, wireMat);
+      wireMesh.name = '__wireOverlay';
+      wireMesh.scale.setScalar(1.004);
+      wireMesh.userData.parentEditable = obj;
+      obj.add(wireMesh);
+    }
+
+    function applyAllModifiers(obj) {
+      if (!obj || obj.userData.isLightObj) return;
+      applyDisplaceModifier(obj);
+      applyArrayModifier(obj);
+      applyMirrorModifier(obj);
+      applyWireOverlayModifier(obj);
+      updateSceneStats();
+    }
+
+    /* =====================================================================
+     * VIEWPORT SHADING MODES (WIREFRAME, SOLID, MATERIAL, RENDERED)
+     * ===================================================================== */
+    function applyShadingModeToObject(obj) {
+      if (obj.userData.isLightObj) return;
+      const pbr = obj.userData.pbrMaterial;
+      let targetMat = pbr;
+
+      if (state.shadingMode === 'wireframe') {
+        targetMat = (state.selected === obj) ? wireMaterialSelected : wireMaterialDefault;
+      } else if (state.shadingMode === 'solid') {
+        targetMat = pbr.flatShading ? solidMaterialFlat : solidMaterialSmooth;
+      }
+
+      obj.material = targetMat;
+
+      const arrGrp = obj.getObjectByName('__arrayGroup');
+      if (arrGrp) arrGrp.children.forEach(c => { c.material = targetMat; });
+
+      // Refresh mirror clones with updated material
+      if (obj.userData.modifiers?.mirror?.x || obj.userData.modifiers?.mirror?.z) {
+        applyMirrorModifier(obj);
+      }
+    }
+
+    function setShadingMode(mode) {
+      state.shadingMode = mode;
+      document.querySelectorAll('.shading-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.shading === mode);
+      });
+
+      const isRendered = mode === 'rendered';
+      const isMaterial = mode === 'material';
+      const allowShadows = isRendered && (state.effectiveQuality !== 'eco');
+
+      renderer.shadowMap.enabled = allowShadows;
+      sunLight.castShadow = allowShadows;
+      shadowFloor.visible = allowShadows;
+      scene.environment = (state.effectiveQuality !== 'eco' && (isRendered || isMaterial)) ? envTexture : null;
+      renderer.toneMappingExposure = isRendered ? 1.12 : 0.95;
+
+      state.objects.forEach(obj => {
+        if (obj.userData.isLightObj) {
+          obj.userData.light.visible = (isRendered || isMaterial);
+        }
+        applyShadingModeToObject(obj);
+      });
+
+      const labels = {
+        wireframe: 'Сетка (Wireframe)',
+        solid: 'Сплошной (Solid)',
+        material: 'Материалы (Material Preview)',
+        rendered: 'Рендер (Rendered)'
+      };
+      showToast(`Шейдинг: ${labels[mode]}`, '🎨');
+    }
+
+    /* =====================================================================
+     * 5 BUILT-IN STARTER SCENES
+     * ===================================================================== */
+    function clearScene() {
+      if (state.mode === 'edit') setStudioMode('object');
+      selectObject(null);
+
+      // Dispose all undo-held deleted objects and active scene objects
+      state.undoStack.forEach(a => {
+        if (a.type === 'delete' && a.obj && !state.objects.includes(a.obj)) {
+          disposeObjectResources(a.obj);
+        }
+      });
+      state.objects.forEach(o => {
+        scene.remove(o);
+        disposeObjectResources(o);
+      });
+
+      state.objects = [];
+      state.undoStack = [];
+      state.idCounter = 1;
+      state.isPlaying = false;
+      updatePlayButtonUI();
+      setFrame(1);
+    }
+
+    function animateCameraTo(targetPos, targetLookAt = new THREE.Vector3(0, 1, 0), duration = 620) {
+      state.cameraAnim = {
+        startPos: activeCamera.position.clone(),
+        endPos: targetPos.clone(),
+        startTarget: orbitControls.target.clone(),
+        endTarget: targetLookAt.clone(),
+        startTime: performance.now(),
+        duration
+      };
+    }
+
+    function loadPresetScene(presetName, flyCamera = true) {
+      clearScene();
+
+      document.getElementById('world-fog-on').checked = false;
+      scene.fog = null;
+      sunLight.intensity = 2.2;
+      ambientLight.intensity = 0.72;
+
+      if (presetName === 'house') {
+        // 1. Educational House Scene (Matches the 5-lesson beginner 3D course!)
+        scene.background = new THREE.Color('#161c26');
+        document.getElementById('world-bg-color').value = '#161c26';
+        document.getElementById('world-fog-on').checked = true;
+        scene.fog = new THREE.FogExp2('#161c26', 0.022);
+
+        // Ground lawn pad
+        createEditableObject('cylinder', {
+          name: 'Ground_Lawn',
+          color: '#2c4234',
+          roughness: 0.88,
+          metalness: 0.02,
+          x: 0, y: 0.08, z: 0,
+          scale: [3.2, 0.08, 3.2]
+        });
+
+        // Main House Walls
+        const walls = createEditableObject('cube', {
+          name: 'House_Walls',
+          color: '#dfd5c6',
+          roughness: 0.72,
+          metalness: 0.04,
+          x: 0, y: 1.05, z: 0,
+          scale: [1.35, 1.05, 1.1]
+        });
+
+        // Pitched Roof (4-sided pyramid rotated 45 deg)
+        createEditableObject('pyramid', {
+          name: 'House_Roof',
+          color: '#b84b39',
+          roughness: 0.58,
+          metalness: 0.08,
+          flatShading: true,
+          x: 0, y: 2.65, z: 0,
+          rot: [0, Math.PI / 4, 0],
+          scale: [1.72, 0.78, 1.46]
+        });
+
+        // Chimney
+        createEditableObject('cube', {
+          name: 'House_Chimney',
+          color: '#6e6562',
+          roughness: 0.8,
+          x: 0.75, y: 2.85, z: -0.3,
+          scale: [0.22, 0.45, 0.22]
+        });
+
+        // Front Door
+        createEditableObject('cube', {
+          name: 'House_Door',
+          color: '#6b4226',
+          roughness: 0.62,
+          x: 0, y: 0.62, z: 1.0,
+          scale: [0.3, 0.56, 0.07]
+        });
+
+        // Glowing Windows (Left & Right)
+        createEditableObject('cube', {
+          name: 'Window_Left',
+          color: '#ffe08a',
+          emissive: '#ffaa2b',
+          emissiveIntensity: 2.1,
+          roughness: 0.15,
+          x: -0.68, y: 1.25, z: 1.0,
+          scale: [0.26, 0.28, 0.06]
+        });
+        createEditableObject('cube', {
+          name: 'Window_Right',
+          color: '#ffe08a',
+          emissive: '#ffaa2b',
+          emissiveIntensity: 2.1,
+          roughness: 0.15,
+          x: 0.68, y: 1.25, z: 1.0,
+          scale: [0.26, 0.28, 0.06]
+        });
+
+        // Warm Evening Studio Light
+        createEditableObject('light', {
+          name: 'Warm_Lamp',
+          color: '#ffdca8',
+          intensity: 26,
+          x: 3.4, y: 3.8, z: 3.6
+        });
+
+        selectObject(walls);
+        if (flyCamera) animateCameraTo(new THREE.Vector3(5.6, 3.8, 6.2), new THREE.Vector3(0, 1.35, 0));
+        showToast('Загружен «Учебный домик» — нажмите Tab для Edit Mode', '🏠');
+      }
+
+      else if (presetName === 'cube') {
+        scene.background = new THREE.Color('#3b3b3b');
+        document.getElementById('world-bg-color').value = '#1d1e22';
+
+        const cube = createEditableObject('cube', {
+          name: 'Default_Cube',
+          color: '#d4d6de',
+          roughness: 0.35,
+          metalness: 0.12,
+          x: 0, y: 1.0, z: 0
+        });
+        createEditableObject('light', {
+          name: 'Studio_Light',
+          color: '#fff1dd',
+          intensity: 22,
+          x: 3.5, y: 4.5, z: 3.0
+        });
+        selectObject(cube);
+        if (flyCamera) animateCameraTo(new THREE.Vector3(5.2, 3.8, 5.8), new THREE.Vector3(0, 1.0, 0));
+        showToast('Сцена: Классический Куб', '🧊');
+      }
+
+      else if (presetName === 'donut') {
+        scene.background = new THREE.Color('#14101d');
+        document.getElementById('world-bg-color').value = '#14101d';
+        document.getElementById('world-fog-on').checked = true;
+        scene.fog = new THREE.FogExp2('#14101d', 0.026);
+
+        const donut = createEditableObject('torus', {
+          name: 'Neon_Donut',
+          color: '#e8a258',
+          roughness: 0.45,
+          metalness: 0.05,
+          x: 0, y: 1.8, z: 0,
+          rot: [0.55, 0, 0.2]
+        });
+        const glaze = createEditableObject('torus', {
+          name: 'Pink_Glaze',
+          color: '#ff4294',
+          emissive: '#ff1f7a',
+          emissiveIntensity: 0.45,
+          roughness: 0.18,
+          metalness: 0.15,
+          x: 0, y: 1.94, z: 0,
+          rot: [0.55, 0, 0.2],
+          scale: [1.02, 1.02, 0.92]
+        });
+        const ring = createEditableObject('torus', {
+          name: 'Cyber_Ring',
+          color: '#00f0ff',
+          emissive: '#00e1ff',
+          emissiveIntensity: 2.1,
+          roughness: 0.2,
+          x: 0, y: 1.8, z: 0,
+          rot: [-0.9, 0.4, 0],
+          scale: [2.1, 2.1, 0.18]
+        });
+
+        const sprinkleColors = ['#ffe600', '#00f5d4', '#ff595e', '#9b5de5', '#ff9f1c'];
+        sprinkleColors.forEach((col, i) => {
+          const ang = (i / sprinkleColors.length) * Math.PI * 2;
+          const sp = createEditableObject('cylinder', {
+            name: `Sprinkle_${i + 1}`,
+            color: col,
+            emissive: col,
+            emissiveIntensity: 0.9,
+            roughness: 0.2,
+            x: Math.cos(ang) * 1.15,
+            y: 2.25 + (i % 2) * 0.25,
+            z: Math.sin(ang) * 1.15,
+            rot: [0.8, ang, 0.5],
+            scale: [0.09, 0.22, 0.09]
+          });
+          sp.userData.keyframes = [
+            { frame: 1,   pos: [sp.position.x, sp.position.y, sp.position.z], rot: [0.8, ang, 0.5], scale: [0.09, 0.22, 0.09] },
+            { frame: 60,  pos: [Math.cos(ang + Math.PI) * 1.25, sp.position.y + 0.35, Math.sin(ang + Math.PI) * 1.25], rot: [2.4, ang + 2, 1.5], scale: [0.11, 0.24, 0.11] },
+            { frame: 120, pos: [sp.position.x, sp.position.y, sp.position.z], rot: [0.8, ang + Math.PI * 2, 0.5], scale: [0.09, 0.22, 0.09] }
+          ];
+        });
+
+        donut.userData.keyframes = [
+          { frame: 1,   pos: [0, 1.8, 0], rot: [0.55, 0, 0.18], scale: [1, 1, 1] },
+          { frame: 40,  pos: [0, 2.25, 0], rot: [0.75, 2.1, -0.18], scale: [1.06, 1.06, 1.06] },
+          { frame: 80,  pos: [0, 1.6, 0], rot: [0.4, 4.2, 0.22], scale: [0.97, 0.97, 0.97] },
+          { frame: 120, pos: [0, 1.8, 0], rot: [0.55, Math.PI * 2, 0.18], scale: [1, 1, 1] }
+        ];
+        glaze.userData.keyframes = [
+          { frame: 1,   pos: [0, 1.94, 0], rot: [0.55, 0, 0.18], scale: [1.02, 1.02, 0.92] },
+          { frame: 40,  pos: [0, 2.39, 0], rot: [0.75, 2.1, -0.18], scale: [1.08, 1.08, 0.98] },
+          { frame: 80,  pos: [0, 1.74, 0], rot: [0.4, 4.2, 0.22], scale: [0.99, 0.99, 0.9] },
+          { frame: 120, pos: [0, 1.94, 0], rot: [0.55, Math.PI * 2, 0.18], scale: [1.02, 1.02, 0.92] }
+        ];
+        ring.userData.keyframes = [
+          { frame: 1,   pos: [0, 1.8, 0], rot: [-0.9, 0, 0], scale: [2.1, 2.1, 0.18] },
+          { frame: 60,  pos: [0, 2.0, 0], rot: [0.9, Math.PI, 0.5], scale: [2.35, 2.35, 0.18] },
+          { frame: 120, pos: [0, 1.8, 0], rot: [-0.9, Math.PI * 2, 0], scale: [2.1, 2.1, 0.18] }
+        ];
+
+        createEditableObject('light', { name: 'Neon_Magenta', color: '#ff3b9a', intensity: 28, x: -3.2, y: 3.5, z: 2.5 });
+        createEditableObject('light', { name: 'Neon_Cyan', color: '#29e2ff', intensity: 26, x: 3.4, y: 2.8, z: -2.2 });
+
+        selectObject(donut);
+        setFrame(1);
+        if (flyCamera) animateCameraTo(new THREE.Vector3(5.8, 3.8, 6.2), new THREE.Vector3(0, 1.9, 0));
+        showToast('Неоновый Пончик загружен! Space — анимация', '🍩');
+      }
+
+      else if (presetName === 'scifi') {
+        scene.background = new THREE.Color('#0c101b');
+        document.getElementById('world-bg-color').value = '#0c101b';
+        document.getElementById('world-fog-on').checked = true;
+        scene.fog = new THREE.FogExp2('#0c101b', 0.03);
+
+        createEditableObject('cylinder', {
+          name: 'Holo_Pedestal',
+          color: '#202636',
+          metalness: 0.9,
+          roughness: 0.22,
+          x: 0, y: 0.25, z: 0,
+          scale: [2.6, 0.25, 2.6]
+        });
+
+        const core = createEditableObject('icosahedron', {
+          name: 'Energy_Crystal',
+          color: '#3aa8ff',
+          emissive: '#1e7bff',
+          emissiveIntensity: 1.8,
+          metalness: 0.3,
+          roughness: 0.12,
+          flatShading: true,
+          x: 0, y: 2.3, z: 0,
+          scale: [0.95, 1.55, 0.95]
+        });
+        core.userData.modifiers.wireframe = { enabled: true, color: '#99e6ff' };
+        applyWireOverlayModifier(core);
+        core.userData.keyframes = [
+          { frame: 1,   pos: [0, 2.2, 0], rot: [0, 0, 0], scale: [0.95, 1.55, 0.95] },
+          { frame: 60,  pos: [0, 2.85, 0], rot: [0.25, Math.PI, -0.15], scale: [1.05, 1.65, 1.05] },
+          { frame: 120, pos: [0, 2.2, 0], rot: [0, Math.PI * 2, 0], scale: [0.95, 1.55, 0.95] }
+        ];
+
+        for (let i = 0; i < 4; i++) {
+          const a0 = (i / 4) * Math.PI * 2;
+          const a1 = a0 + Math.PI;
+          const a2 = a0 + Math.PI * 2;
+          const r = 2.6;
+          const shard = createEditableObject('pyramid', {
+            name: `Shard_${i + 1}`,
+            color: i % 2 === 0 ? '#a855f7' : '#00f2fe',
+            emissive: i % 2 === 0 ? '#8b5cf6' : '#00d2ff',
+            emissiveIntensity: 1.5,
+            roughness: 0.15,
+            metalness: 0.5,
+            x: Math.cos(a0) * r,
+            y: 1.8 + (i % 2) * 0.6,
+            z: Math.sin(a0) * r,
+            scale: [0.35, 0.75, 0.35]
+          });
+          shard.userData.keyframes = [
+            { frame: 1,   pos: [Math.cos(a0) * r, 1.8 + (i % 2) * 0.5, Math.sin(a0) * r], rot: [0.3, a0, 0.4], scale: [0.35, 0.75, 0.35] },
+            { frame: 60,  pos: [Math.cos(a1) * r, 2.6 - (i % 2) * 0.5, Math.sin(a1) * r], rot: [-0.3, a1, -0.4], scale: [0.42, 0.85, 0.42] },
+            { frame: 120, pos: [Math.cos(a2) * r, 1.8 + (i % 2) * 0.5, Math.sin(a2) * r], rot: [0.3, a2, 0.4], scale: [0.35, 0.75, 0.35] }
+          ];
+        }
+
+        const knot = createEditableObject('torusknot', {
+          name: 'Quantum_Core',
+          color: '#ff9650',
+          emissive: '#f5792a',
+          emissiveIntensity: 1.4,
+          metalness: 0.85,
+          roughness: 0.15,
+          x: 0, y: 2.3, z: 0,
+          scale: [1.35, 1.35, 1.35]
+        });
+        knot.userData.keyframes = [
+          { frame: 1,   pos: [0, 2.3, 0], rot: [0, 0, 0], scale: [1.3, 1.3, 1.3] },
+          { frame: 60,  pos: [0, 2.3, 0], rot: [Math.PI, Math.PI, 0], scale: [1.45, 1.45, 1.45] },
+          { frame: 120, pos: [0, 2.3, 0], rot: [Math.PI * 2, Math.PI * 2, 0], scale: [1.3, 1.3, 1.3] }
+        ];
+
+        createEditableObject('light', { name: 'Core_Blue_Light', color: '#38bdf8', intensity: 34, x: 0, y: 3.6, z: 2.8 });
+        createEditableObject('light', { name: 'Accent_Violet', color: '#c084fc', intensity: 28, x: -3.2, y: 2.5, z: -2.5 });
+
+        selectObject(core);
+        setFrame(1);
+        if (flyCamera) animateCameraTo(new THREE.Vector3(6.8, 4.2, 6.8), new THREE.Vector3(0, 2.0, 0));
+        showToast('Сай-Фай Кристаллы загружены!', '💎');
+      }
+
+      else if (presetName === 'empty') {
+        scene.background = new THREE.Color('#1a1b20');
+        document.getElementById('world-bg-color').value = '#1a1b20';
+        if (flyCamera) animateCameraTo(new THREE.Vector3(6, 4.5, 6), new THREE.Vector3(0, 0.5, 0));
+        showToast('Пустая сцена готова! Жмите Shift+A', '🌌');
+      }
+
+      updateOutliner();
+      updateSceneStats();
+      renderTimelineKeyframes();
+      syncWorldInputs();
+    }
+
+    /* =====================================================================
+     * OUTLINER & PROPERTIES UI SYNCHRONIZATION
+     * ===================================================================== */
+    function updateOutliner() {
+      outlinerList.innerHTML = '';
+      if (state.objects.length === 0) {
+        outlinerList.innerHTML = `<div class="text-center text-[11px] text-[#666] py-6">Сцена пуста (Shift+A)</div>`;
+        return;
+      }
+
+      state.objects.forEach(obj => {
+        const isSel = state.selected === obj;
+        const icon = OBJECT_CATALOG[obj.userData.type]?.icon || '📦';
+        const row = document.createElement('div');
+        row.className = `group flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-md cursor-pointer text-[12px] transition ${
+          isSel ? 'bg-[#4772b3]/35 border border-[#4772b3] text-white' : 'hover:bg-[#2a2a2e] border border-transparent text-[#ccc]'
+        }`;
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-1.5 min-w-0 flex-1';
+        left.innerHTML = `<span class="text-xs shrink-0">${icon}</span>`;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'truncate font-medium';
+        nameSpan.textContent = obj.name;
+        nameSpan.title = 'Двойной клик — переименовать';
+        left.appendChild(nameSpan);
+
+        nameSpan.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = obj.name;
+          inp.className = 'bg-[#141418] border border-[#ff9650] rounded px-1 py-0 text-[11px] text-white w-full outline-none';
+          nameSpan.replaceWith(inp);
+          inp.focus();
+          inp.select();
+          const commit = () => {
+            const val = inp.value.trim();
+            if (val) obj.name = val;
+            updateOutliner();
+            document.getElementById('vp-active-name').textContent = state.selected ? state.selected.name : 'Нет выбора';
+          };
+          inp.addEventListener('blur', commit);
+          inp.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Enter') commit();
+            if (ke.key === 'Escape') updateOutliner();
+          });
+        });
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-1 shrink-0';
+
+        const visBtn = document.createElement('button');
+        visBtn.className = `w-5 h-5 rounded flex items-center justify-center text-[11px] transition ${obj.visible ? 'text-[#aaa] hover:text-white' : 'text-[#555]'}`;
+        visBtn.title = obj.visible ? 'Скрыть' : 'Показать';
+        visBtn.textContent = obj.visible ? '👁️' : '🙈';
+        visBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          obj.visible = !obj.visible;
+          if (!obj.visible && state.selected === obj) {
+            if (state.mode === 'edit') setStudioMode('object');
+            transformControls.detach();
+          } else if (obj.visible && state.selected === obj && state.activeTool !== 'select' && state.mode === 'object') {
+            transformControls.attach(obj);
+          }
+          updateOutliner();
+          updateSceneStats();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'w-5 h-5 rounded flex items-center justify-center text-[10px] text-[#777] hover:text-[#ff5c6c] hover:bg-[#3a2225] opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition';
+        delBtn.title = 'Удалить';
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteObject(obj, true);
+        });
+
+        actions.appendChild(visBtn);
+        actions.appendChild(delBtn);
+
+        row.appendChild(left);
+        row.appendChild(actions);
+        row.addEventListener('click', () => selectObject(obj));
+        outlinerList.appendChild(row);
+      });
+    }
+
+    function updateSceneStats() {
+      let verts = 0, tris = 0;
+      state.objects.forEach(obj => {
+        if (!obj.visible || obj.userData.isLightObj) return;
+        const arrMult = obj.userData.modifiers?.array?.enabled ? obj.userData.modifiers.array.count : 1;
+        const mir = obj.userData.modifiers?.mirror;
+        const mirExtra = (mir?.x ? 1 : 0) + (mir?.z ? 1 : 0) + (mir?.x && mir?.z ? 1 : 0);
+        const totalCopies = arrMult + mirExtra;
+
+        const pos = obj.geometry.attributes.position;
+        if (pos) verts += pos.count * totalCopies;
+        const idx = obj.geometry.index;
+        tris += (idx ? idx.count / 3 : (pos ? pos.count / 3 : 0)) * totalCopies;
+      });
+      document.getElementById('stat-objects').textContent = state.objects.length;
+      document.getElementById('stat-verts').textContent = Math.round(verts).toLocaleString('ru-RU');
+      document.getElementById('stat-tris').textContent = Math.round(tris).toLocaleString('ru-RU');
+    }
+
+    function syncTransformInputs() {
+      const obj = state.selected;
+      document.getElementById('transform-no-selection').classList.toggle('hidden', !!obj);
+      document.getElementById('transform-controls-wrap').classList.toggle('hidden', !obj);
+      if (!obj) return;
+
+      const rad2deg = 180 / Math.PI;
+      document.getElementById('inp-pos-x').value = obj.position.x.toFixed(2);
+      document.getElementById('inp-pos-y').value = obj.position.y.toFixed(2);
+      document.getElementById('inp-pos-z').value = obj.position.z.toFixed(2);
+
+      document.getElementById('inp-rot-x').value = Math.round(obj.rotation.x * rad2deg);
+      document.getElementById('inp-rot-y').value = Math.round(obj.rotation.y * rad2deg);
+      document.getElementById('inp-rot-z').value = Math.round(obj.rotation.z * rad2deg);
+
+      document.getElementById('inp-scl-x').value = obj.scale.x.toFixed(2);
+      document.getElementById('inp-scl-y').value = obj.scale.y.toFixed(2);
+      document.getElementById('inp-scl-z').value = obj.scale.z.toFixed(2);
+    }
+
+    function syncMaterialInputs() {
+      const obj = state.selected;
+      const isLight = obj?.userData?.isLightObj;
+
+      document.getElementById('mat-no-selection').classList.toggle('hidden', !!obj);
+      document.getElementById('light-settings-wrap').classList.toggle('hidden', !isLight);
+      document.getElementById('mat-controls-wrap').classList.toggle('hidden', !obj || isLight);
+
+      if (!obj) return;
+
+      if (isLight) {
+        const l = obj.userData.light;
+        document.getElementById('inp-light-color').value = '#' + l.color.getHexString();
+        document.getElementById('inp-light-power').value = l.intensity;
+        document.getElementById('val-light-power').textContent = l.intensity.toFixed(1);
+        return;
+      }
+
+      const m = obj.userData.pbrMaterial;
+      const hex = '#' + m.color.getHexString();
+      document.getElementById('inp-mat-color').value = hex;
+      document.getElementById('val-mat-color').textContent = hex;
+
+      document.getElementById('inp-mat-metal').value = m.metalness;
+      document.getElementById('val-mat-metal').textContent = m.metalness.toFixed(2);
+
+      document.getElementById('inp-mat-rough').value = m.roughness;
+      document.getElementById('val-mat-rough').textContent = m.roughness.toFixed(2);
+
+      document.getElementById('inp-mat-emissive').value = '#' + m.emissive.getHexString();
+      document.getElementById('inp-mat-emissive-int').value = m.emissiveIntensity;
+      document.getElementById('val-mat-emissive-int').textContent = m.emissiveIntensity.toFixed(2);
+
+      document.getElementById('inp-mat-opacity').value = m.opacity;
+      document.getElementById('val-mat-opacity').textContent = m.opacity.toFixed(2);
+
+      updateSmoothFlatUI(m.flatShading);
+    }
+
+    function updateSmoothFlatUI(isFlat) {
+      const btnSmooth = document.getElementById('btn-shade-smooth');
+      const btnFlat = document.getElementById('btn-shade-flat');
+      btnSmooth.className = `px-2 py-0.5 text-[10px] rounded font-medium ${!isFlat ? 'bg-[#4772b3] text-white' : 'text-[#aaa] hover:text-white'}`;
+      btnFlat.className = `px-2 py-0.5 text-[10px] rounded font-medium ${isFlat ? 'bg-[#4772b3] text-white' : 'text-[#aaa] hover:text-white'}`;
+    }
+
+    function syncModifierInputs() {
+      const obj = state.selected;
+      const validMesh = obj && !obj.userData.isLightObj;
+      document.getElementById('mod-no-selection').classList.toggle('hidden', !!validMesh);
+      document.getElementById('mod-controls-wrap').classList.toggle('hidden', !validMesh);
+      if (!validMesh) return;
+
+      const mods = obj.userData.modifiers;
+      document.getElementById('mod-displace-on').checked = mods.displace.enabled;
+      document.getElementById('mod-displace-str').value = mods.displace.strength;
+      document.getElementById('val-mod-disp-str').textContent = mods.displace.strength.toFixed(2);
+      document.getElementById('mod-displace-freq').value = mods.displace.freq;
+      document.getElementById('val-mod-disp-freq').textContent = mods.displace.freq.toFixed(1);
+
+      document.getElementById('mod-array-on').checked = mods.array.enabled;
+      document.getElementById('mod-array-count').value = mods.array.count;
+      document.getElementById('val-mod-arr-count').textContent = mods.array.count;
+      document.getElementById('mod-array-x').value = mods.array.x;
+      document.getElementById('mod-array-y').value = mods.array.y;
+      document.getElementById('mod-array-z').value = mods.array.z;
+
+      document.getElementById('mod-mirror-x').checked = !!mods.mirror?.x;
+      document.getElementById('mod-mirror-z').checked = !!mods.mirror?.z;
+
+      document.getElementById('mod-wire-on').checked = mods.wireframe.enabled;
+      document.getElementById('mod-wire-color').value = mods.wireframe.color;
+
+      document.getElementById('mod-spin-on').checked = mods.spin.enabled;
+      document.getElementById('mod-spin-speed').value = mods.spin.speed;
+      document.getElementById('val-mod-spin-spd').textContent = mods.spin.speed.toFixed(1);
+    }
+
+    function syncWorldInputs() {
+      document.getElementById('world-ambient').value = ambientLight.intensity;
+      document.getElementById('val-world-ambient').textContent = ambientLight.intensity.toFixed(2);
+      document.getElementById('world-sun-int').value = sunLight.intensity;
+      document.getElementById('val-world-sun-int').textContent = sunLight.intensity.toFixed(1);
+    }
+
+    function updateUIForSelection() {
+      document.getElementById('vp-active-name').textContent = state.selected ? state.selected.name : 'Нет выбора';
+      updateOutliner();
+      syncTransformInputs();
+      syncMaterialInputs();
+      syncModifierInputs();
+    }
+
+    /* =====================================================================
+     * PROPERTIES PANEL LISTENERS
+     * ===================================================================== */
+    function switchPropTab(tabName) {
+      document.querySelectorAll('.prop-tab').forEach(b => {
+        const active = b.dataset.propTab === tabName;
+        b.classList.toggle('active', active);
+        b.classList.toggle('bg-[#3c3c3c]', active);
+        b.classList.toggle('text-[#ff9f43]', active);
+        b.classList.toggle('text-[#aaa]', !active);
+      });
+      document.querySelectorAll('.prop-pane').forEach(p => {
+        p.classList.toggle('hidden', p.id !== `prop-pane-${tabName}`);
+      });
+    }
+    document.querySelectorAll('.prop-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchPropTab(btn.dataset.propTab));
+    });
+
+    ['pos', 'rot', 'scl'].forEach(prop => {
+      ['x', 'y', 'z'].forEach(axis => {
+        const el = document.getElementById(`inp-${prop}-${axis}`);
+        el.addEventListener('input', () => {
+          if (!state.selected) return;
+          const v = parseFloat(el.value);
+          if (Number.isNaN(v)) return;
+          if (prop === 'pos') state.selected.position[axis] = v;
+          if (prop === 'rot') state.selected.rotation[axis] = v * (Math.PI / 180);
+          if (prop === 'scl') state.selected.scale[axis] = Math.max(0.02, v);
+        });
+      });
+    });
+
+    document.getElementById('btn-reset-transform').addEventListener('click', () => {
+      if (!state.selected) return;
+      const before = captureTransform(state.selected);
+      state.selected.position.set(0, 1, 0);
+      state.selected.rotation.set(0, 0, 0);
+      state.selected.scale.set(1, 1, 1);
+      pushUndo({ type: 'transform', objId: state.selected.userData.uid, before, after: captureTransform(state.selected) });
+      syncTransformInputs();
+      showToast('Трансформация сброшена', '📐');
+    });
+
+    // Light properties
+    document.getElementById('inp-light-color').addEventListener('input', (e) => {
+      if (!state.selected?.userData?.isLightObj) return;
+      state.selected.userData.light.color.set(e.target.value);
+      state.selected.userData.bulbMesh.material.color.set(e.target.value);
+    });
+    document.getElementById('inp-light-power').addEventListener('input', (e) => {
+      if (!state.selected?.userData?.isLightObj) return;
+      const v = parseFloat(e.target.value);
+      state.selected.userData.light.intensity = v;
+      document.getElementById('val-light-power').textContent = v.toFixed(1);
+    });
+
+    // Principled BSDF properties
+    function refreshSelectedMaterialClones() {
+      if (state.selected && (state.selected.userData.modifiers?.mirror?.x || state.selected.userData.modifiers?.mirror?.z)) {
+        applyMirrorModifier(state.selected);
+      }
+    }
+
+    document.getElementById('inp-mat-color').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      state.selected.userData.pbrMaterial.color.set(e.target.value);
+      document.getElementById('val-mat-color').textContent = e.target.value;
+      refreshSelectedMaterialClones();
+    });
+    document.getElementById('inp-mat-metal').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      const v = parseFloat(e.target.value);
+      state.selected.userData.pbrMaterial.metalness = v;
+      document.getElementById('val-mat-metal').textContent = v.toFixed(2);
+      refreshSelectedMaterialClones();
+    });
+    document.getElementById('inp-mat-rough').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      const v = parseFloat(e.target.value);
+      state.selected.userData.pbrMaterial.roughness = v;
+      document.getElementById('val-mat-rough').textContent = v.toFixed(2);
+      refreshSelectedMaterialClones();
+    });
+    document.getElementById('inp-mat-emissive').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      state.selected.userData.pbrMaterial.emissive.set(e.target.value);
+      refreshSelectedMaterialClones();
+    });
+    document.getElementById('inp-mat-emissive-int').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      const v = parseFloat(e.target.value);
+      state.selected.userData.pbrMaterial.emissiveIntensity = v;
+      document.getElementById('val-mat-emissive-int').textContent = v.toFixed(2);
+      refreshSelectedMaterialClones();
+    });
+    document.getElementById('inp-mat-opacity').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      const v = parseFloat(e.target.value);
+      const m = state.selected.userData.pbrMaterial;
+      m.opacity = v;
+      m.transparent = v < 0.99;
+      m.needsUpdate = true;
+      document.getElementById('val-mat-opacity').textContent = v.toFixed(2);
+      refreshSelectedMaterialClones();
+    });
+
+    document.getElementById('btn-shade-smooth').addEventListener('click', () => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      state.selected.userData.pbrMaterial.flatShading = false;
+      state.selected.userData.pbrMaterial.needsUpdate = true;
+      applyShadingModeToObject(state.selected);
+      updateSmoothFlatUI(false);
+    });
+    document.getElementById('btn-shade-flat').addEventListener('click', () => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      state.selected.userData.pbrMaterial.flatShading = true;
+      state.selected.userData.pbrMaterial.needsUpdate = true;
+      applyShadingModeToObject(state.selected);
+      updateSmoothFlatUI(true);
+    });
+
+    const MAT_PRESETS = {
+      gold:    { color: '#ffd15c', metalness: 0.96, roughness: 0.18, emissive: '#000000', emissiveIntensity: 0, opacity: 1 },
+      chrome:  { color: '#f2f5fa', metalness: 1.0,  roughness: 0.05, emissive: '#000000', emissiveIntensity: 0, opacity: 1 },
+      glass:   { color: '#a8e8ff', metalness: 0.1,  roughness: 0.04, emissive: '#0a2533', emissiveIntensity: 0.15, opacity: 0.34 },
+      neon:    { color: '#ff3b8d', metalness: 0.1,  roughness: 0.25, emissive: '#ff247c', emissiveIntensity: 2.5, opacity: 1 },
+      plastic: { color: '#3b82f6', metalness: 0.02, roughness: 0.22, emissive: '#000000', emissiveIntensity: 0, opacity: 1 },
+      clay:    { color: '#c49076', metalness: 0.0,  roughness: 0.88, emissive: '#000000', emissiveIntensity: 0, opacity: 1 }
+    };
+    document.querySelectorAll('.mat-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!state.selected || state.selected.userData.isLightObj) return;
+        const p = MAT_PRESETS[btn.dataset.preset];
+        const m = state.selected.userData.pbrMaterial;
+        m.color.set(p.color);
+        m.metalness = p.metalness;
+        m.roughness = p.roughness;
+        m.emissive.set(p.emissive);
+        m.emissiveIntensity = p.emissiveIntensity;
+        m.opacity = p.opacity;
+        m.transparent = p.opacity < 0.99;
+        m.needsUpdate = true;
+        refreshSelectedMaterialClones();
+        syncMaterialInputs();
+        showToast(`Материал: ${btn.textContent.trim()}`, '🎨');
+      });
+    });
+
+    // Modifiers bindings
+    function bindModifierControl(id, event, handler) {
+      document.getElementById(id).addEventListener(event, (e) => {
+        if (!state.selected || state.selected.userData.isLightObj) return;
+        handler(state.selected, e);
+        applyAllModifiers(state.selected);
+      });
+    }
+    bindModifierControl('mod-displace-on', 'change', (o, e) => { o.userData.modifiers.displace.enabled = e.target.checked; });
+    bindModifierControl('mod-displace-str', 'input', (o, e) => {
+      const v = parseFloat(e.target.value);
+      o.userData.modifiers.displace.strength = v;
+      document.getElementById('val-mod-disp-str').textContent = v.toFixed(2);
+    });
+    bindModifierControl('mod-displace-freq', 'input', (o, e) => {
+      const v = parseFloat(e.target.value);
+      o.userData.modifiers.displace.freq = v;
+      document.getElementById('val-mod-disp-freq').textContent = v.toFixed(1);
+    });
+
+    bindModifierControl('mod-array-on', 'change', (o, e) => { o.userData.modifiers.array.enabled = e.target.checked; });
+    bindModifierControl('mod-array-count', 'input', (o, e) => {
+      const v = parseInt(e.target.value, 10);
+      o.userData.modifiers.array.count = v;
+      document.getElementById('val-mod-arr-count').textContent = v;
+    });
+    ['x', 'y', 'z'].forEach(axis => {
+      bindModifierControl(`mod-array-${axis}`, 'input', (o, e) => {
+        o.userData.modifiers.array[axis] = parseFloat(e.target.value) || 0;
+      });
+    });
+
+    bindModifierControl('mod-mirror-x', 'change', (o, e) => { o.userData.modifiers.mirror.x = e.target.checked; });
+    bindModifierControl('mod-mirror-z', 'change', (o, e) => { o.userData.modifiers.mirror.z = e.target.checked; });
+
+    bindModifierControl('mod-wire-on', 'change', (o, e) => { o.userData.modifiers.wireframe.enabled = e.target.checked; });
+    bindModifierControl('mod-wire-color', 'input', (o, e) => { o.userData.modifiers.wireframe.color = e.target.value; });
+
+    document.getElementById('mod-spin-on').addEventListener('change', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      state.selected.userData.modifiers.spin.enabled = e.target.checked;
+    });
+    document.getElementById('mod-spin-speed').addEventListener('input', (e) => {
+      if (!state.selected || state.selected.userData.isLightObj) return;
+      const v = parseFloat(e.target.value);
+      state.selected.userData.modifiers.spin.speed = v;
+      document.getElementById('val-mod-spin-spd').textContent = v.toFixed(1);
+    });
+
+    // World & Quality bindings
+    document.getElementById('world-quality-select').addEventListener('change', (e) => {
+      applyGraphicsQuality(e.target.value);
+      showToast(`Качество графики: ${document.getElementById('quality-active-badge').textContent}`, '⚡');
+    });
+    document.getElementById('world-bg-color').addEventListener('input', (e) => {
+      scene.background = new THREE.Color(e.target.value);
+      if (scene.fog) scene.fog.color.set(e.target.value);
+    });
+    document.getElementById('world-ambient').addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      ambientLight.intensity = v;
+      document.getElementById('val-world-ambient').textContent = v.toFixed(2);
+    });
+    document.getElementById('world-sun-int').addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      sunLight.intensity = v;
+      document.getElementById('val-world-sun-int').textContent = v.toFixed(1);
+    });
+    document.getElementById('world-sun-angle').addEventListener('input', (e) => {
+      const deg = parseFloat(e.target.value);
+      const rad = deg * (Math.PI / 180);
+      sunLight.position.set(Math.cos(rad) * 10, 11, Math.sin(rad) * 10);
+      document.getElementById('val-world-sun-angle').textContent = `${deg}°`;
+    });
+    function updateWorldFog() {
+      const on = document.getElementById('world-fog-on').checked;
+      const dens = parseFloat(document.getElementById('world-fog-density').value);
+      document.getElementById('val-world-fog-dens').textContent = dens.toFixed(3);
+      scene.fog = on ? new THREE.FogExp2(document.getElementById('world-bg-color').value, dens) : null;
+    }
+    document.getElementById('world-fog-on').addEventListener('change', updateWorldFog);
+    document.getElementById('world-fog-density').addEventListener('input', updateWorldFog);
+    document.getElementById('world-grid-on').addEventListener('change', (e) => {
+      helpersGroup.visible = e.target.checked;
+    });
+
+    /* =====================================================================
+     * RAYCASTING (CLICK / TAP SELECTION IN 3D VIEWPORT)
+     * ===================================================================== */
+    const raycaster = new THREE.Raycaster();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const dx = e.clientX - pointerDownPos.x;
+      const dy = e.clientY - pointerDownPos.y;
+      if (Math.hypot(dx, dy) > 6) return;
+      if (transformControls.dragging) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, activeCamera);
+
+      const visibleObjs = state.objects.filter(o => o.visible);
+      const hits = raycaster.intersectObjects(visibleObjs, true);
+      if (hits.length > 0) {
+        let target = hits[0].object;
+        while (target && !state.objects.includes(target)) {
+          if (target.userData?.parentEditable) {
+            target = target.userData.parentEditable;
+            break;
+          }
+          target = target.parent;
+        }
+        if (target && state.objects.includes(target)) {
+          selectObject(target);
+        }
+      } else if (state.mode === 'object') {
+        selectObject(null);
+      }
+    });
+
+    /* =====================================================================
+     * COLLAPSIBLE TIMELINE & KEYFRAME INTERPOLATION (FRAMES 1 - 120)
+     * ===================================================================== */
+    const tlRuler = document.getElementById('timeline-ruler');
+    const tlKeyframesEl = document.getElementById('timeline-keyframes');
+    const tlTrackArea = document.getElementById('timeline-track-area');
+    const tlPlayhead = document.getElementById('timeline-playhead');
+    const tlPlayheadBadge = document.getElementById('playhead-badge');
+    const tlFrameInput = document.getElementById('tl-frame-input');
+    const btnToggleTimeline = document.getElementById('btn-toggle-timeline');
+
+    function setTimelineCollapsed(collapsed) {
+      timelinePanel.classList.toggle('timeline-collapsed', collapsed);
+      btnToggleTimeline.textContent = collapsed ? '▴' : '▾';
+      document.getElementById('toast-container').style.bottom = collapsed ? '50px' : '126px';
+      setTimeout(updateViewportSize, 240);
+    }
+    btnToggleTimeline.addEventListener('click', () => {
+      setTimelineCollapsed(!timelinePanel.classList.contains('timeline-collapsed'));
+    });
+
+    function buildTimelineRuler() {
+      tlRuler.innerHTML = '';
+      for (let f = 1; f <= TOTAL_FRAMES; f++) {
+        const pct = ((f - 1) / (TOTAL_FRAMES - 1)) * 100;
+        const isMajor = f === 1 || f % 10 === 0;
+        const isMid = f % 5 === 0;
+        if (!isMajor && !isMid) continue;
+
+        const tick = document.createElement('div');
+        tick.style.left = `${pct}%`;
+        tick.className = `absolute bottom-0 w-[1px] ${isMajor ? 'h-2.5 bg-[#666]' : 'h-1.5 bg-[#444]'}`;
+        tlRuler.appendChild(tick);
+
+        if (isMajor) {
+          const lbl = document.createElement('span');
+          lbl.style.left = `${pct}%`;
+          lbl.className = 'absolute top-0.5 -translate-x-1/2 text-[9px] font-mono-code text-[#8c8c96]';
+          lbl.textContent = f;
+          tlRuler.appendChild(lbl);
+        }
+      }
+    }
+    buildTimelineRuler();
+
+    function renderTimelineKeyframes() {
+      tlKeyframesEl.innerHTML = '';
+      state.objects.forEach(obj => {
+        const kfs = obj.userData.keyframes || [];
+        const isSel = obj === state.selected;
+        kfs.forEach(kf => {
+          const pct = ((kf.frame - 1) / (TOTAL_FRAMES - 1)) * 100;
+          const d = document.createElement('div');
+          d.className = `kf-diamond ${isSel ? 'selected-obj' : 'other-obj'}`;
+          d.style.left = `${pct}%`;
+          d.title = `${obj.name} — Кадр ${kf.frame}`;
+          d.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            if (!isSel) selectObject(obj);
+            setFrame(kf.frame);
+          });
+          tlKeyframesEl.appendChild(d);
+        });
+      });
+    }
+
+    function smoothstep(t) {
+      return t * t * (3 - 2 * t);
+    }
+
+    function evaluateKeyframesAt(frame) {
+      state.objects.forEach(obj => {
+        const kfs = obj.userData.keyframes;
+        if (!kfs || kfs.length === 0) return;
+
+        kfs.sort((a, b) => a.frame - b.frame);
+        if (frame <= kfs[0].frame) { applyTransform(obj, kfs[0]); return; }
+        if (frame >= kfs[kfs.length - 1].frame) { applyTransform(obj, kfs[kfs.length - 1]); return; }
+
+        for (let i = 0; i < kfs.length - 1; i++) {
+          const a = kfs[i], b = kfs[i + 1];
+          if (frame >= a.frame && frame <= b.frame) {
+            const t = smoothstep((frame - a.frame) / (b.frame - a.frame));
+            obj.position.set(
+              THREE.MathUtils.lerp(a.pos[0], b.pos[0], t),
+              THREE.MathUtils.lerp(a.pos[1], b.pos[1], t),
+              THREE.MathUtils.lerp(a.pos[2], b.pos[2], t)
+            );
+            obj.rotation.set(
+              THREE.MathUtils.lerp(a.rot[0], b.rot[0], t),
+              THREE.MathUtils.lerp(a.rot[1], b.rot[1], t),
+              THREE.MathUtils.lerp(a.rot[2], b.rot[2], t)
+            );
+            obj.scale.set(
+              THREE.MathUtils.lerp(a.scale[0], b.scale[0], t),
+              THREE.MathUtils.lerp(a.scale[1], b.scale[1], t),
+              THREE.MathUtils.lerp(a.scale[2], b.scale[2], t)
+            );
+            break;
+          }
+        }
+      });
+      if (state.selected) syncTransformInputs();
+    }
+
+    function setFrame(f) {
+      const clamped = Math.max(1, Math.min(TOTAL_FRAMES, Math.round(f)));
+      state.currentFrame = clamped;
+      const pct = ((clamped - 1) / (TOTAL_FRAMES - 1)) * 100;
+      tlPlayhead.style.left = `${pct}%`;
+      tlPlayheadBadge.textContent = clamped;
+      tlFrameInput.value = clamped;
+      evaluateKeyframesAt(clamped);
+    }
+
+    function insertKeyframe() {
+      if (!state.selected) {
+        showToast('Выберите объект для записи ключа (I)', '⚠️');
+        return;
+      }
+      const kfs = state.selected.userData.keyframes;
+      const snap = { frame: state.currentFrame, ...captureTransform(state.selected) };
+      const existingIdx = kfs.findIndex(k => k.frame === state.currentFrame);
+      if (existingIdx >= 0) kfs[existingIdx] = snap;
+      else kfs.push(snap);
+      kfs.sort((a, b) => a.frame - b.frame);
+      renderTimelineKeyframes();
+      showToast(`Ключ записан: ${state.selected.name} (Кадр ${state.currentFrame})`, '◆');
+    }
+
+    function deleteKeyframe() {
+      if (!state.selected) return;
+      const kfs = state.selected.userData.keyframes;
+      const idx = kfs.findIndex(k => k.frame === state.currentFrame);
+      if (idx === -1) {
+        showToast('На этом кадре нет ключа', 'ℹ️');
+        return;
+      }
+      kfs.splice(idx, 1);
+      renderTimelineKeyframes();
+      showToast(`Ключ удалён (Кадр ${state.currentFrame})`, '🗑️');
+    }
+
+    function updatePlayButtonUI() {
+      document.getElementById('tl-icon-play').classList.toggle('hidden', state.isPlaying);
+      document.getElementById('tl-icon-pause').classList.toggle('hidden', !state.isPlaying);
+    }
+
+    function togglePlay() {
+      state.isPlaying = !state.isPlaying;
+      state.lastFrameTime = performance.now();
+      updatePlayButtonUI();
+    }
+
+    let isScrubbing = false;
+    function scrubFromClientX(clientX) {
+      const rect = tlTrackArea.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      setFrame(1 + ratio * (TOTAL_FRAMES - 1));
+    }
+    tlTrackArea.addEventListener('pointerdown', (e) => {
+      isScrubbing = true;
+      tlTrackArea.setPointerCapture(e.pointerId);
+      scrubFromClientX(e.clientX);
+    });
+    tlTrackArea.addEventListener('pointermove', (e) => {
+      if (isScrubbing) scrubFromClientX(e.clientX);
+    });
+    tlTrackArea.addEventListener('pointerup', () => { isScrubbing = false; });
+
+    document.getElementById('tl-btn-play').addEventListener('click', togglePlay);
+    document.getElementById('tl-btn-start').addEventListener('click', () => setFrame(1));
+    document.getElementById('tl-btn-loop').addEventListener('click', (e) => {
+      state.loop = !state.loop;
+      e.currentTarget.classList.toggle('border-[#f5792a]', state.loop);
+      e.currentTarget.classList.toggle('text-[#ff9f43]', state.loop);
+      e.currentTarget.classList.toggle('bg-[#f5792a]/25', state.loop);
+      e.currentTarget.classList.toggle('bg-[#333]', !state.loop);
+      e.currentTarget.classList.toggle('text-[#777]', !state.loop);
+    });
+    document.getElementById('btn-add-keyframe').addEventListener('click', insertKeyframe);
+    document.getElementById('btn-del-keyframe').addEventListener('click', deleteKeyframe);
+    tlFrameInput.addEventListener('change', (e) => setFrame(parseInt(e.target.value, 10) || 1));
+    document.getElementById('tl-fps-select').addEventListener('change', (e) => { state.fps = parseInt(e.target.value, 10); });
+
+    /* =====================================================================
+     * 3D NAVIGATION AXES GIZMO & VIEW SWITCHING
+     * ===================================================================== */
+    const navAxesDefs = [
+      { label: 'X', vec: new THREE.Vector3(1, 0, 0),  color: '#e84c5c', view: 'right' },
+      { label: 'Y', vec: new THREE.Vector3(0, 1, 0),  color: '#6ec445', view: 'top' },
+      { label: 'Z', vec: new THREE.Vector3(0, 0, 1),  color: '#4c8ef7', view: 'front' },
+      { label: '-X', vec: new THREE.Vector3(-1, 0, 0), color: '#6b2930', view: 'left' },
+      { label: '-Y', vec: new THREE.Vector3(0, -1, 0), color: '#2f5420', view: 'bottom' },
+      { label: '-Z', vec: new THREE.Vector3(0, 0, -1), color: '#244173', view: 'back' }
+    ];
+    let projectedNavAxes = [];
+
+    function renderNavGizmo() {
+      const ctx = navGizmoCtx;
+      const size = navGizmoCanvas.width;
+      const cx = size / 2, cy = size / 2, r = 25;
+      ctx.clearRect(0, 0, size, size);
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fill();
+
+      const invQ = activeCamera.quaternion.clone().invert();
+      projectedNavAxes = navAxesDefs.map(a => {
+        const v = a.vec.clone().applyQuaternion(invQ);
+        return { ...a, sx: cx + v.x * r, sy: cy - v.y * r, depth: v.z };
+      }).sort((a, b) => a.depth - b.depth);
+
+      projectedNavAxes.forEach(p => {
+        const isPos = !p.label.startsWith('-');
+        if (isPos) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(p.sx, p.sy);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 2.1;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, isPos ? 8 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+
+        if (isPos) {
+          ctx.fillStyle = '#111';
+          ctx.font = 'bold 9.5px "Segoe UI", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.label, p.sx, p.sy + 0.5);
+        }
+      });
+    }
+
+    function setCameraView(viewName) {
+      const target = state.selected ? state.selected.position.clone() : new THREE.Vector3(0, 1, 0);
+      const dist = activeCamera.position.distanceTo(orbitControls.target) || 7.5;
+      const d = Math.max(5.2, Math.min(14, dist));
+
+      const map = {
+        front:  new THREE.Vector3(0, 0, d),
+        back:   new THREE.Vector3(0, 0, -d),
+        right:  new THREE.Vector3(d, 0, 0),
+        left:   new THREE.Vector3(-d, 0, 0),
+        top:    new THREE.Vector3(0.01, d, 0.01),
+        bottom: new THREE.Vector3(0.01, -d, 0.01),
+        iso:    new THREE.Vector3(d * 0.65, d * 0.5, d * 0.65)
+      };
+      animateCameraTo(target.clone().add(map[viewName] || map.iso), target, 420);
+    }
+
+    navGizmoCanvas.addEventListener('click', (e) => {
+      const rect = navGizmoCanvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * navGizmoCanvas.width;
+      const y = ((e.clientY - rect.top) / rect.height) * navGizmoCanvas.height;
+      for (let i = projectedNavAxes.length - 1; i >= 0; i--) {
+        const p = projectedNavAxes[i];
+        if (Math.hypot(x - p.sx, y - p.sy) < 12) {
+          setCameraView(p.view);
+          break;
+        }
+      }
+    });
+
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.view));
+    });
+
+    function toggleOrthoCamera() {
+      state.isOrtho = !state.isOrtho;
+      const prevCam = activeCamera;
+      activeCamera = state.isOrtho ? orthoCamera : perspCamera;
+      activeCamera.position.copy(prevCam.position);
+      activeCamera.quaternion.copy(prevCam.quaternion);
+      activeCamera.updateProjectionMatrix();
+
+      orbitControls.object = activeCamera;
+      transformControls.camera = activeCamera;
+      orbitControls.update();
+
+      document.getElementById('btn-toggle-ortho').textContent = state.isOrtho ? 'Орто.' : 'Персп.';
+      document.getElementById('vp-camera-mode').textContent = state.isOrtho ? 'Ортография' : 'Перспектива';
+      showToast(`Камера: ${state.isOrtho ? 'Ортография' : 'Перспектива'}`, '🎥');
+    }
+    document.getElementById('btn-toggle-ortho').addEventListener('click', toggleOrthoCamera);
+
+    function focusSelected() {
+      const t = state.selected ? state.selected.position.clone() : new THREE.Vector3(0, 1, 0);
+      const dir = activeCamera.position.clone().sub(orbitControls.target).normalize();
+      if (dir.lengthSq() < 0.01) dir.set(1, 0.7, 1).normalize();
+      animateCameraTo(t.clone().add(dir.multiplyScalar(5.4)), t, 420);
+    }
+    document.getElementById('btn-vp-focus').addEventListener('click', focusSelected);
+    document.getElementById('tool-focus').addEventListener('click', focusSelected);
+    document.getElementById('menu-reset-view-btn').addEventListener('click', () => setCameraView('iso'));
+
+    /* =====================================================================
+     * RADIAL PIE MENUS (Z = SHADING, Shift+A = ADD PRIMITIVE)
+     * ===================================================================== */
+    const pieRoot = document.getElementById('pie-root');
+
+    function closePieMenu() {
+      pieRoot.innerHTML = '';
+      pieRoot.classList.add('hidden');
+    }
+
+    function openPieMenu(title, items, cx, cy, radius = 92) {
+      closePieMenu();
+      const maxR = Math.min(radius, Math.min(window.innerWidth, window.innerHeight) * 0.34);
+      const pad = maxR + 65;
+      const x = Math.max(pad, Math.min(window.innerWidth - pad, cx));
+      const y = Math.max(pad, Math.min(window.innerHeight - pad, cy));
+
+      const overlay = document.createElement('div');
+      overlay.className = 'pie-overlay';
+      overlay.addEventListener('click', closePieMenu);
+
+      const container = document.createElement('div');
+      container.className = 'pie-container';
+      container.style.left = `${x}px`;
+      container.style.top = `${y}px`;
+
+      const center = document.createElement('div');
+      center.className = 'pie-center-ring';
+      center.textContent = title;
+      container.appendChild(center);
+
+      items.forEach((item, idx) => {
+        const angle = (idx / items.length) * Math.PI * 2 - Math.PI / 2;
+        const bx = Math.cos(angle) * maxR;
+        const by = Math.sin(angle) * maxR;
+
+        const btn = document.createElement('button');
+        btn.className = `pie-btn ${item.active ? 'active' : ''}`;
+        btn.style.left = `${bx}px`;
+        btn.style.top = `${by}px`;
+        btn.innerHTML = `<span>${item.icon}</span><span>${item.label}</span>`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closePieMenu();
+          item.action();
+        });
+        container.appendChild(btn);
+      });
+
+      pieRoot.appendChild(overlay);
+      pieRoot.appendChild(container);
+      pieRoot.classList.remove('hidden');
+    }
+
+    function openShadingPie(x = state.mouseX, y = state.mouseY) {
+      openPieMenu('Шейдинг', [
+        { icon: '🕸️', label: 'Сетка',     active: state.shadingMode === 'wireframe', action: () => setShadingMode('wireframe') },
+        { icon: '🎨', label: 'Материалы', active: state.shadingMode === 'material',  action: () => setShadingMode('material') },
+        { icon: '⚪', label: 'Сплошной',  active: state.shadingMode === 'solid',     action: () => setShadingMode('solid') },
+        { icon: '✨', label: 'Рендер',    active: state.shadingMode === 'rendered',  action: () => setShadingMode('rendered') }
+      ], x, y, 88);
+    }
+
+    function openAddObjectPie(x = state.mouseX, y = state.mouseY) {
+      const items = Object.entries(OBJECT_CATALOG).map(([type, info]) => ({
+        icon: info.icon,
+        label: info.label,
+        action: () => addObjectWithUndo(type)
+      }));
+      openPieMenu('Добавить', items, x, y, 126);
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      state.mouseX = e.clientX;
+      state.mouseY = e.clientY;
+    });
+
+    /* =====================================================================
+     * RENDER MODAL (F12) & .OBJ EXPORT (WITH ARRAY & MIRROR COPIES)
+     * ===================================================================== */
+    const renderModal = document.getElementById('render-modal');
+    const renderImg = document.getElementById('render-preview-img');
+    const renderProgress = document.getElementById('render-progress-bar');
+    const renderLoader = document.getElementById('render-loader');
+    const renderLoaderText = document.getElementById('render-loader-text');
+    const renderStatusBadge = document.getElementById('render-status-badge');
+    const renderDownloadBtn = document.getElementById('render-download-btn');
+    const renderMeta = document.getElementById('render-meta');
+    let lastRenderDataUrl = null;
+    let renderTimer = null;
+
+    function triggerRenderF12() {
+      if (renderTimer) clearInterval(renderTimer);
+      renderModal.classList.remove('hidden');
+      renderImg.classList.add('opacity-0');
+      renderLoader.classList.remove('hidden');
+      renderDownloadBtn.disabled = true;
+      renderProgress.style.width = '5%';
+      renderStatusBadge.textContent = 'Рендеринг...';
+
+      // Temporarily hide helpers, gizmos, edit-mode overlays & light bulbs
+      const prevGrid = helpersGroup.visible;
+      const prevGizmo = transformControls.visible;
+      const prevAttached = transformControls.object;
+      const wasEdit = state.mode === 'edit';
+
+      helpersGroup.visible = false;
+      transformControls.visible = false;
+      if (prevAttached) transformControls.detach();
+      if (wasEdit && state.selected) clearEditModeVisuals(state.selected);
+
+      const hiddenProxies = [];
+      state.objects.forEach(o => {
+        if (o.userData.isLightObj) {
+          o.userData.bulbMesh.visible = false;
+          o.userData.halo.visible = false;
+          hiddenProxies.push(o);
+        }
+      });
+
+      const t0 = performance.now();
+      renderer.render(scene, activeCamera);
+      lastRenderDataUrl = renderer.domElement.toDataURL('image/png', 1.0);
+      const renderMs = Math.max(10, Math.round(performance.now() - t0));
+
+      // Restore helpers immediately
+      helpersGroup.visible = prevGrid;
+      transformControls.visible = prevGizmo;
+      if (wasEdit && state.selected) attachEditModeVisuals(state.selected);
+      else if (prevAttached && state.activeTool !== 'select') transformControls.attach(prevAttached);
+      hiddenProxies.forEach(o => {
+        o.userData.bulbMesh.visible = true;
+        o.userData.halo.visible = true;
+      });
+
+      let step = 0;
+      const totalSteps = 10;
+      renderTimer = setInterval(() => {
+        step++;
+        const pct = Math.round((step / totalSteps) * 100);
+        const samples = Math.round((step / totalSteps) * 64);
+        renderProgress.style.width = `${pct}%`;
+        renderLoaderText.textContent = `Просчёт освещения... Сэмпл ${samples} / 64`;
+
+        if (step >= totalSteps) {
+          clearInterval(renderTimer);
+          renderTimer = null;
+          renderImg.src = lastRenderDataUrl;
+          renderLoader.classList.add('hidden');
+          renderImg.classList.remove('opacity-0');
+          renderStatusBadge.textContent = 'Готово ✓';
+          renderDownloadBtn.disabled = false;
+          renderMeta.textContent = `Разрешение: ${renderer.domElement.width}×${renderer.domElement.height} • Время: ${(renderMs / 1000).toFixed(2)}с • WebGL PBR`;
+        }
+      }, 65);
+    }
+
+    function closeRenderModal() {
+      if (renderTimer) { clearInterval(renderTimer); renderTimer = null; }
+      renderModal.classList.add('hidden');
+    }
+    document.getElementById('btn-render-f12').addEventListener('click', triggerRenderF12);
+    document.getElementById('render-close-btn').addEventListener('click', closeRenderModal);
+    document.getElementById('render-close-btn-2').addEventListener('click', closeRenderModal);
+    renderModal.addEventListener('click', (e) => { if (e.target === renderModal) closeRenderModal(); });
+
+    document.getElementById('render-download-btn').addEventListener('click', () => {
+      if (!lastRenderDataUrl) return;
+      const a = document.createElement('a');
+      a.href = lastRenderDataUrl;
+      a.download = `3d-web-studio-render-f${state.currentFrame}.png`;
+      a.click();
+      showToast('PNG рендер сохранён!', '📷');
+    });
+
+    // Export .OBJ (Main meshes + Array copies + Mirror copies)
+    document.getElementById('btn-export-obj').addEventListener('click', () => {
+      try {
+        const exportGroup = new THREE.Group();
+        state.objects.forEach(obj => {
+          if (!obj.visible || obj.userData.isLightObj) return;
+          obj.updateMatrixWorld(true);
+
+          const mainClone = new THREE.Mesh(obj.geometry, obj.userData.pbrMaterial);
+          mainClone.name = obj.name;
+          mainClone.applyMatrix4(obj.matrixWorld);
+          exportGroup.add(mainClone);
+
+          ['__arrayGroup', '__mirrorGroup'].forEach(grpName => {
+            const grp = obj.getObjectByName(grpName);
+            if (grp) {
+              grp.children.forEach((child, idx) => {
+                child.updateMatrixWorld(true);
+                const c = new THREE.Mesh(child.geometry, obj.userData.pbrMaterial);
+                c.name = `${obj.name}_${grpName === '__arrayGroup' ? 'Array' : 'Mirror'}_${idx + 1}`;
+                c.applyMatrix4(child.matrixWorld);
+                exportGroup.add(c);
+              });
+            }
+          });
+        });
+
+        if (exportGroup.children.length === 0) {
+          showToast('Нет видимых 3D-объектов для экспорта', '⚠️');
+          return;
+        }
+
+        const exporter = new OBJExporter();
+        const result = exporter.parse(exportGroup);
+        const blob = new Blob([result], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '3d_web_studio_scene.obj';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        showToast('Сцена экспортирована в 3d_web_studio_scene.obj', '📦');
+      } catch (err) {
+        console.error(err);
+        showToast('Не удалось выполнить экспорт .OBJ', '❌');
+      }
+    });
+
+    /* =====================================================================
+     * MODALS, MOBILE DRAWER & BUTTON WIRING
+     * ===================================================================== */
+    const scenesModal = document.getElementById('scenes-modal');
+    const helpModal = document.getElementById('help-modal');
+
+    function openScenesModal() {
+      state.scenesModalOpen = true;
+      scenesModal.classList.remove('hidden');
+    }
+    function closeScenesModal() {
+      state.scenesModalOpen = false;
+      scenesModal.classList.add('hidden');
+    }
+    function openHelpModal() { helpModal.classList.remove('hidden'); }
+    function closeHelpModal() { helpModal.classList.add('hidden'); }
+
+    function setDrawerOpen(open) {
+      rightSidebar.classList.toggle('drawer-open', open);
+      drawerBackdrop.classList.toggle('drawer-open', open);
+    }
+
+    document.getElementById('btn-open-scenes-logo').addEventListener('click', openScenesModal);
+    document.getElementById('menu-scenes-btn').addEventListener('click', openScenesModal);
+    document.getElementById('btn-scenes-compact').addEventListener('click', openScenesModal);
+    document.getElementById('scenes-close-btn').addEventListener('click', closeScenesModal);
+    scenesModal.addEventListener('click', (e) => { if (e.target === scenesModal) closeScenesModal(); });
+    document.getElementById('scenes-open-help').addEventListener('click', () => {
+      closeScenesModal();
+      openHelpModal();
+    });
+
+    document.querySelectorAll('.scene-preset-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const key = card.dataset.scene;
+        closeScenesModal();
+        loadPresetScene(key, true);
+        if (key === 'donut' || key === 'scifi') {
+          state.isPlaying = true;
+          state.lastFrameTime = performance.now();
+          updatePlayButtonUI();
+        }
+      });
+    });
+
+    document.getElementById('btn-help-modal').addEventListener('click', openHelpModal);
+    document.getElementById('help-close-btn').addEventListener('click', closeHelpModal);
+    document.getElementById('help-close-btn-2').addEventListener('click', closeHelpModal);
+    helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelpModal(); });
+
+    // Mobile drawer controls
+    document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+      setDrawerOpen(!rightSidebar.classList.contains('drawer-open'));
+    });
+    document.getElementById('btn-close-drawer').addEventListener('click', () => setDrawerOpen(false));
+    drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
+
+    // Mode switcher, Snap & Edit Mode buttons
+    modeSwitcher.addEventListener('change', (e) => setStudioMode(e.target.value));
+    document.getElementById('btn-snap-toggle').addEventListener('click', toggleSnapToGrid);
+
+    document.getElementById('edit-btn-subdivide').addEventListener('click', editSubdivideMesh);
+    document.getElementById('edit-btn-extrude').addEventListener('click', editExtrudeTop);
+    document.getElementById('edit-btn-taper').addEventListener('click', editTaperTop);
+    document.getElementById('edit-btn-shade').addEventListener('click', editToggleShade);
+    document.getElementById('edit-btn-reset').addEventListener('click', editResetMesh);
+    document.getElementById('edit-btn-exit').addEventListener('click', () => setStudioMode('object'));
+
+    // Toolbar & Quick Bar buttons
+    document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+      btn.addEventListener('click', () => setActiveTool(btn.dataset.tool));
+    });
+    document.querySelectorAll('.shading-btn').forEach(btn => {
+      btn.addEventListener('click', () => setShadingMode(btn.dataset.shading));
+    });
+
+    const openCenterAddPie = () => openAddObjectPie(window.innerWidth * 0.48, window.innerHeight * 0.46);
+    document.getElementById('tool-add').addEventListener('click', openCenterAddPie);
+    document.getElementById('menu-add-btn').addEventListener('click', openCenterAddPie);
+    document.getElementById('outliner-add-btn').addEventListener('click', () => {
+      setDrawerOpen(false);
+      openCenterAddPie();
+    });
+    document.getElementById('tool-duplicate').addEventListener('click', duplicateSelected);
+    document.getElementById('tool-delete').addEventListener('click', () => deleteObject(state.selected, true));
+    document.getElementById('tool-undo').addEventListener('click', performUndo);
+
+    // Mobile quick-bar buttons
+    document.getElementById('mob-btn-tab').addEventListener('click', toggleStudioMode);
+    document.getElementById('mob-btn-add').addEventListener('click', openCenterAddPie);
+    document.getElementById('mob-btn-shading').addEventListener('click', () => {
+      openShadingPie(window.innerWidth * 0.5, window.innerHeight * 0.5);
+    });
+
+    /* =====================================================================
+     * AUTHENTIC KEYBOARD SHORTCUTS
+     * ===================================================================== */
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const key = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+      const digit = /^(Digit|Numpad)[0-9]$/.test(e.code) ? e.code.slice(-1) : e.key;
+
+      if (e.key === 'Escape') {
+        closePieMenu();
+        if (!renderModal.classList.contains('hidden')) { closeRenderModal(); return; }
+        if (!helpModal.classList.contains('hidden')) { closeHelpModal(); return; }
+        if (state.scenesModalOpen) { closeScenesModal(); return; }
+        if (state.mode === 'edit') { setStudioMode('object'); return; }
+        return;
+      }
+
+      if (e.key === 'F12') {
+        e.preventDefault();
+        triggerRenderF12();
+        return;
+      }
+
+      if (state.scenesModalOpen || !helpModal.classList.contains('hidden') || !renderModal.classList.contains('hidden')) {
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        toggleStudioMode();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && key === 'z') {
+        e.preventDefault();
+        performUndo();
+        return;
+      }
+
+      // Ctrl/Alt/Cmd-комбинации (Ctrl+R, Ctrl+S, Alt+Tab...) не должны включать инструменты
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.shiftKey && key === 'a') {
+        e.preventDefault();
+        openAddObjectPie();
+        return;
+      }
+      if (e.shiftKey && key === 'd') {
+        e.preventDefault();
+        duplicateSelected();
+        return;
+      }
+
+      // Edit Mode specific shortcut
+      if (state.mode === 'edit' && key === 'e') {
+        e.preventDefault();
+        editExtrudeTop();
+        return;
+      }
+
+      if (key === 'g') { setActiveTool('translate'); showToast('Перемещение (G)', '✥'); }
+      else if (key === 'r') { setActiveTool('rotate'); showToast('Вращение (R)', '↻'); }
+      else if (key === 's') { setActiveTool('scale'); showToast('Масштаб (S)', '⤢'); }
+      else if (key === 'q') { setActiveTool('select'); showToast('Выбор (Q)', '↖️'); }
+      else if (key === 'z') { openShadingPie(); }
+      else if (key === 'i') { insertKeyframe(); }
+      else if (key === 'f') { focusSelected(); }
+      else if (digit === '5') { toggleOrthoCamera(); }
+      else if (digit === '1') { setCameraView('front'); }
+      else if (digit === '3') { setCameraView('right'); }
+      else if (digit === '7') { setCameraView('top'); }
+      else if (key === 'x' || e.key === 'Delete' || e.key === 'Backspace') {
+        if (state.selected && state.mode === 'object') {
+          e.preventDefault();
+          deleteObject(state.selected, true);
+        }
+      }
+      else if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      }
+    });
+
+    /* =====================================================================
+     * MAIN RENDER & ANIMATION LOOP (WITH FPS COUNTER)
+     * ===================================================================== */
+    setInterval(() => {
+      const o = document.getElementById('sb-objects'), v = document.getElementById('sb-verts');
+      if (o) o.textContent = document.getElementById('stat-objects').textContent;
+      if (v) v.textContent = document.getElementById('stat-verts').textContent;
+    }, 500);
+
+    // Выпадающие меню «Файл / Вид»: пункты проксируют клики на уже существующие кнопки
+    (function () {
+      const menus = document.querySelectorAll('[data-menu]');
+      const closeAll = () => menus.forEach(m => { m.querySelector('.menu-pop').classList.add('hidden'); m.querySelector('.menu-top').setAttribute('aria-expanded', 'false'); });
+      menus.forEach(m => {
+        const top = m.querySelector('.menu-top'), pop = m.querySelector('.menu-pop');
+        top.addEventListener('click', (e) => { e.stopPropagation(); const open = pop.classList.contains('hidden'); closeAll(); if (open) { pop.classList.remove('hidden'); top.setAttribute('aria-expanded', 'true'); } });
+        pop.querySelectorAll('[data-proxy]').forEach(b => b.addEventListener('click', () => { closeAll(); const t = document.getElementById(b.dataset.proxy); if (t) t.click(); }));
+      });
+      document.addEventListener('click', closeAll);
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+    })();
+
+    let prevNow = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      prevNow = now;
+
+      // Update live FPS counter every 500ms
+      state.fpsFrames++;
+      if (now - state.fpsLastCheck >= 500) {
+        const currentFps = Math.round((state.fpsFrames * 1000) / (now - state.fpsLastCheck));
+        document.getElementById('stat-fps').textContent = currentFps;
+        state.fpsFrames = 0;
+        state.fpsLastCheck = now;
+      }
+
+      // Gentle background orbit while startup scenes modal is open
+      orbitControls.autoRotate = state.scenesModalOpen;
+      orbitControls.autoRotateSpeed = 1.2;
+
+      // Smooth Camera Flight
+      if (state.cameraAnim) {
+        const ca = state.cameraAnim;
+        const rawT = Math.min(1, (now - ca.startTime) / ca.duration);
+        const t = 1 - Math.pow(1 - rawT, 3);
+        activeCamera.position.lerpVectors(ca.startPos, ca.endPos, t);
+        orbitControls.target.lerpVectors(ca.startTarget, ca.endTarget, t);
+        if (rawT >= 1) state.cameraAnim = null;
+      }
+
+      // Timeline Playback
+      if (state.isPlaying && !isScrubbing) {
+        const frameInterval = 1000 / state.fps;
+        if (now - state.lastFrameTime >= frameInterval) {
+          state.lastFrameTime = now;
+          let next = state.currentFrame + 1;
+          if (next > TOTAL_FRAMES) {
+            if (state.loop) next = 1;
+            else {
+              next = TOTAL_FRAMES;
+              state.isPlaying = false;
+              updatePlayButtonUI();
+            }
+          }
+          setFrame(next);
+        }
+      }
+
+      // Auto-Spin modifier & light halo billboarding
+      state.objects.forEach(obj => {
+        if (obj.userData.isLightObj && obj.userData.halo) {
+          obj.userData.halo.quaternion.copy(activeCamera.quaternion);
+        } else if (obj.userData.modifiers?.spin?.enabled) {
+          obj.rotation.y += obj.userData.modifiers.spin.speed * dt;
+          if (obj === state.selected && !transformControls.dragging) {
+            syncTransformInputs();
+          }
+        }
+      });
+
+      orbitControls.update();
+      renderer.render(scene, activeCamera);
+      renderNavGizmo();
+    }
+
+    /* =====================================================================
+     * INITIALIZE ON WINDOW LOAD
+     * ===================================================================== */
+    window.addEventListener('load', () => {
+      // Collapse timeline by default on narrow smartphones (<= 640px) for max 3D viewport
+      if (window.innerWidth <= 640) {
+        setTimelineCollapsed(true);
+      }
+
+      // Apply adaptive graphics quality preset
+      applyGraphicsQuality('auto');
+
+      // Load Educational 3D House scene behind the Startup Modal
+      loadPresetScene('house', false);
+      perspCamera.position.set(5.8, 3.9, 6.4);
+      orbitControls.target.set(0, 1.35, 0);
+      orbitControls.update();
+      updateViewportSize();
+
+      animate(performance.now());
+    });
+  </script>
+</body>
+</html>
